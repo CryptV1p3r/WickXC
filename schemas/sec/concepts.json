@@ -1,0 +1,91 @@
+{
+  "description": "Which XBRL concepts of a company's SEC reports (EDGAR companyfacts) make up each metric of the fundamentals table. The first concept that has a period wins it; for revenue, whose concepts are names of the same thing, the latest report wins and the order counts within a report. Both SDKs carry this table; their tests compare it with this file.",
+  "metrics": {
+    "revenue": {
+      "kind": "flow",
+      "concepts": [
+        ["us-gaap", "RevenuesNetOfInterestExpense"],
+        ["us-gaap", "Revenues"],
+        ["us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"],
+        ["us-gaap", "SalesRevenueNet"],
+        ["us-gaap", "RevenueFromContractWithCustomerIncludingAssessedTax"],
+        ["ifrs-full", "Revenue"],
+        ["ifrs-full", "RevenueFromContractsWithCustomers"]
+      ]
+    },
+    "gross_profit": {
+      "kind": "flow",
+      "concepts": [["us-gaap", "GrossProfit"], ["ifrs-full", "GrossProfit"]]
+    },
+    "operating_income": {
+      "kind": "flow",
+      "concepts": [["us-gaap", "OperatingIncomeLoss"], ["ifrs-full", "ProfitLossFromOperatingActivities"]]
+    },
+    "net_income": {
+      "kind": "flow",
+      "concepts": [
+        ["us-gaap", "NetIncomeLoss"],
+        ["us-gaap", "ProfitLoss"],
+        ["ifrs-full", "ProfitLossAttributableToOwnersOfParent"],
+        ["ifrs-full", "ProfitLoss"]
+      ]
+    },
+    "eps_diluted": {
+      "kind": "per_share",
+      "concepts": [
+        ["us-gaap", "EarningsPerShareDiluted"],
+        ["us-gaap", "EarningsPerShareBasicAndDiluted"],
+        ["ifrs-full", "DilutedEarningsLossPerShare"]
+      ]
+    },
+    "operating_cash_flow": {
+      "kind": "flow",
+      "concepts": [
+        ["us-gaap", "NetCashProvidedByUsedInOperatingActivities"],
+        ["us-gaap", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
+        ["ifrs-full", "CashFlowsFromUsedInOperatingActivities"]
+      ]
+    },
+    "capex": {
+      "kind": "flow",
+      "concepts": [
+        ["us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"],
+        ["us-gaap", "PaymentsToAcquireProductiveAssets"],
+        ["ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"]
+      ]
+    },
+    "total_assets": {
+      "kind": "balance",
+      "concepts": [["us-gaap", "Assets"], ["ifrs-full", "Assets"]]
+    },
+    "total_liabilities": {
+      "kind": "balance",
+      "concepts": [["us-gaap", "Liabilities"], ["ifrs-full", "Liabilities"]]
+    },
+    "equity": {
+      "kind": "balance",
+      "concepts": [
+        ["us-gaap", "StockholdersEquity"],
+        ["us-gaap", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
+        ["ifrs-full", "EquityAttributableToOwnersOfParent"],
+        ["ifrs-full", "Equity"]
+      ]
+    },
+    "cash": {
+      "kind": "balance",
+      "concepts": [
+        ["us-gaap", "CashAndCashEquivalentsAtCarryingValue"],
+        ["us-gaap", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"],
+        ["ifrs-full", "CashAndCashEquivalents"]
+      ]
+    },
+    "long_term_debt": {
+      "kind": "balance",
+      "concepts": [
+        ["us-gaap", "LongTermDebtNoncurrent"],
+        ["us-gaap", "LongTermDebt"],
+        ["ifrs-full", "LongtermBorrowings"]
+      ]
+    }
+  }
+}
