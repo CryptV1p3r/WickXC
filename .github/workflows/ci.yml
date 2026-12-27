@@ -68,3 +68,22 @@ jobs:
         run: bash scripts/verify.sh
         env:
           CI: "1"
+
+  # Windows tells the music player what plays through PowerShell, which no other gate runs.
+  music:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --filter @quantterminal/web
+
+      - name: The music player with a real player (Chrome)
+        run: pnpm --filter @quantterminal/web music:check
