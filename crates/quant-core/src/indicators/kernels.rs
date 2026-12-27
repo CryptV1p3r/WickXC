@@ -198,8 +198,12 @@ pub(crate) fn mean(w: &[f64]) -> f64 {
     w.iter().sum::<f64>() / w.len() as f64
 }
 
-/// Population variance of a window (two-pass, so constant windows give exactly zero spread).
+/// Population variance of a window, exactly zero where all values are equal: their mean can miss
+/// them by the last bit.
 pub(crate) fn pvariance(w: &[f64]) -> f64 {
+    if w.iter().all(|v| *v == w[0]) {
+        return 0.0;
+    }
     let m = mean(w);
     w.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / w.len() as f64
 }

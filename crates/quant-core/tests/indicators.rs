@@ -599,6 +599,33 @@ fn rounding_is_no_movement() {
     // Every bar counts as volume without a fall, so both averages stand on it.
     let k = indicators::klinger(&h, &l, &c, &v, 34, 55, 13).expect("klinger");
     assert!(k.value[119].abs() < 1e-12);
+    // Equal prices do not spread, whatever their mean rounds to.
+    for cents in 1..400 {
+        let w = [f64::from(cents) * 0.13; 10];
+        assert_eq!(indicators::var(&w, 10).expect("var")[9], 0.0, "{w:?}");
+    }
+    // KAMA goes at its full speed, (2/3)², once no bar of its window moved, and never past it.
+    for cents in 1..400 {
+        let base = f64::from(cents) * 0.07;
+        let mut x: Vec<f64> = (0..30)
+            .map(|t| base + f64::from(t * t % 11) * 0.1)
+            .collect();
+        x.extend([base + 0.35; 12]);
+        let kama = indicators::kama(&x, 10).expect("kama");
+        let step = (kama[41] - kama[40]) / (x[41] - kama[40]);
+        assert!((step - 4.0 / 9.0).abs() < 1e-9, "{base}: {step}");
+    }
+}
+
+#[test]
+fn money_flow_index_of_prices_below_zero_stays_in_its_range() {
+    // -37.63 is the close of crude oil for May on 2020-04-20; the others are made up.
+    let c = [18.3, 5.0, -12.0, -37.63, -14.0, 10.0, 9.0, -3.0, 2.0];
+    let v = [5.0, 9.0, 30.0, 80.0, 40.0, 20.0, 10.0, 8.0, 6.0];
+    for period in 1..=6 {
+        let mfi = indicators::mfi(&c, &c, &c, &v, period).expect("mfi");
+        assert!(mfi[period..].iter().all(|x| (0.0..=100.0).contains(x)));
+    }
 }
 
 #[test]

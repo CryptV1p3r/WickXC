@@ -898,9 +898,10 @@ def talib_cases(d: dict[str, np.ndarray]) -> list[Case]:
     add("tsf", {"period": 14}, "TSF(close, 14)", value=talib.TSF(c, 14))
     add("highest", {"period": 14, "source": "high"}, "MAX(high, 14)", value=talib.MAX(h, 14))
     add("lowest", {"period": 14, "source": "low"}, "MIN(low, 14)", value=talib.MIN(lo, 14))
-    add("beta", {"period": 5}, "BETA(benchmark, close, 5)", value=talib.BETA(bench, c, 5))
-    add("beta", {"period": 20}, "BETA(benchmark, close, 20)", value=talib.BETA(bench, c, 20))
-    add("correl", {"period": 20}, "CORREL(close, benchmark, 20)", value=talib.CORREL(c, bench, 20))
+    for n in (2, 5, 20, 40):
+        beta, correl = talib.BETA(bench, c, n), talib.CORREL(c, bench, n)
+        add("beta", {"period": n}, f"BETA(benchmark, close, {n})", value=beta)
+        add("correl", {"period": n}, f"CORREL(close, benchmark, {n})", value=correl)
 
     # Price transforms.
     add("avgprice", {}, "AVGPRICE", value=talib.AVGPRICE(o, h, lo, c))

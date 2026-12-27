@@ -13,8 +13,8 @@
 //!   their first `n` values; Wilder averages (RSI, ATR, ADX) seed the same way; MACD seeds its
 //!   fast EMA on the bar where the slow EMA starts; the Chaikin oscillator seeds both EMAs with
 //!   the first A/D value. `fixtures/indicators/talib.json` pins every one, and
-//!   `tests/indicators_talib.rs` compares every one with TA-Lib over more periods and
-//!   series. Like TA-Lib, they take two values within `1e-14` of their size for one
+//!   `packages/sdk-python/tests/test_talib_sweep.py` runs TA-Lib beside every one over more
+//!   periods and series. Like TA-Lib, they take two values within `1e-14` of their size for one
 //!   (`kernels::same`), so a rounding error is never a move; the band is relative and holds
 //!   for a token at `1e-6` too.
 //! * **The rest follow their published formulas.** TradingView built-ins that TA-Lib lacks
