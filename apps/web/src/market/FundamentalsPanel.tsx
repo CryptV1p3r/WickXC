@@ -217,7 +217,7 @@ function Table({ table, period, currency, calculated }: { table: ReturnType<type
       </table>
       {period === 'Q' && calculated && (
         <p data-testid="fundamentals-note" className="sticky left-0 w-[100cqw] px-3 pt-4 leading-relaxed text-ink-faint">
-          Companies give no fourth quarter of its own, and cash flows only for the year so far. The app works those quarters out from the reports before and after them.
+          Reports have no fourth quarter by itself, and cash flows only for the year so far. The app works those quarters out from the reports before and after them.
         </p>
       )}
     </>
