@@ -1,4 +1,4 @@
-import type { MarketStore } from '@quantterminal/sdk';
+import type { FundamentalRow, MarketStore } from '@quantterminal/sdk';
 import { ChevronDown, CloudOff, ExternalLink, FileSpreadsheet, LoaderCircle, RefreshCw, Search } from 'lucide-react';
 import { Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger, Tip } from '../ui/primitives.t
 import { Segments } from '../ui/Segments.tsx';
 import { barEnd } from '../workspace/barSpan.ts';
 import { newestPrice, shareOf, type Company, type CompanyList, type SharePrice } from './company.ts';
-import { currencyOf, GROUP_LABELS, statement, valuation, type Group, type Period, type StatementRow, type Valuation } from './fundamentals.ts';
+import { behindSince, currencyOf, GROUP_LABELS, statement, valuation, type Group, type Period, type StatementRow, type Valuation } from './fundamentals.ts';
 import { MarketImport } from './MarketImport.tsx';
 import { useFundamentals, type Fundamentals } from './useFundamentals.ts';
 
@@ -42,7 +42,7 @@ const GROUPS = Object.keys(GROUP_LABELS) as Group[];
 
 const month = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const dayFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const day = (iso: string): string => dayFormat.format(Date.parse(iso));
+const day = (at: string | number): string => dayFormat.format(typeof at === 'string' ? Date.parse(at) : at);
 
 function cell(row: StatementRow, v: number | null): string {
   if (row.kind === 'ratio') return formatPercent(v, 1, row.metric.endsWith('_growth'));
@@ -126,6 +126,7 @@ export function FundamentalsPanel({ store, instrument, instruments, timeZone, ho
           {tab.live && <Status tab={tab} clock={clock} />}
         </div>
         {filled && <KeyFigures value={value} price={price} currency={currencyOf(rows)} />}
+        {filled && company?.cik != null && <Behind rows={rows} cik={company.cik} />}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Segments label="Period" testId="fundamentals-period" options={PERIODS} value={period} onChange={setPeriod} />
           {tab.report !== null && filled && (
@@ -228,15 +229,32 @@ const UNMATCHED: Record<NonNullable<Valuation['unmatched']>, (currency: string) 
   foreign: () => 'One share traded in the US can stand for several of a foreign company’s, so market cap, P/E and P/S are left out.',
 };
 
+const missing = (byClass: Valuation['byClass']): string =>
+  byClass.length === 2 ? 'market cap, P/E, P/S and EPS are missing' : byClass[0] === 'eps' ? 'P/E and EPS are missing' : 'market cap and P/S are missing';
+
+/** Says so when the SEC's data ends before the company's newest reports. */
+function Behind({ rows, cik }: { rows: readonly FundamentalRow[]; cik: string }) {
+  const end = behindSince(rows, Date.now());
+  if (end === null) return null;
+  return (
+    <p data-testid="fundamentals-behind" className="leading-relaxed text-ink-muted">
+      The SEC’s data for this company ends in {month.format(Date.parse(end))}. Its newer reports are{' '}
+      <a href={`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${cik}&type=10-`} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2">
+        on the SEC’s website
+      </a>
+      .
+    </p>
+  );
+}
+
 function KeyFigures({ value, price, currency }: { value: Valuation; price: SharePrice | null; currency: string }) {
-  const basis = value.epsBasis === 'TTM' ? 'last 12 months' : 'last year';
   return (
     <div data-testid="fundamentals-valuation" className="tnum flex flex-col gap-2">
       <dl className="grid grid-cols-[repeat(3,auto)] justify-start gap-x-7 gap-y-2.5 @[560px]:grid-cols-[repeat(5,auto)]">
         <KeyFigure label="Price" note={price === null ? undefined : price.from === 'chart' ? 'On the chart' : `Close, ${dayFormat.format(price.at).replace(/, \d{4}$/, '')}`} testId="price">
           {formatNumber(price?.value ?? null, 2)}
         </KeyFigure>
-        <KeyFigure label="Market cap" testId="market-cap">
+        <KeyFigure label="Market cap" note={value.marketCap === null || value.sharesAt === null ? undefined : `Shares of ${month.format(Date.parse(value.sharesAt))}`} testId="market-cap">
           {formatCompact(value.marketCap)}
         </KeyFigure>
         <KeyFigure label="P/E" testId="pe" note={value.eps !== null && value.eps <= 0 && value.unmatched === null ? 'Loss' : undefined}>
@@ -245,11 +263,16 @@ function KeyFigures({ value, price, currency }: { value: Valuation; price: Share
         <KeyFigure label="P/S" testId="ps">
           {formatNumber(value.priceToSales, 1)}
         </KeyFigure>
-        <KeyFigure label={currency === 'USD' ? 'EPS' : `EPS, ${currency}`} note={value.eps === null ? undefined : `Of the ${basis}`} testId="eps">
+        <KeyFigure label={currency === 'USD' ? 'EPS' : `EPS, ${currency}`} note={value.epsEnd === null ? undefined : `${value.epsBasis === 'TTM' ? '12 months' : 'Year'} to ${month.format(Date.parse(value.epsEnd))}`} testId="eps">
           {formatNumber(value.eps, 2)}
         </KeyFigure>
       </dl>
       {value.unmatched !== null && <p className="leading-relaxed text-ink-muted">{UNMATCHED[value.unmatched](currency)}</p>}
+      {value.unmatched === null && value.byClass.length > 0 && (
+        <p data-testid="fundamentals-by-class" className="leading-relaxed text-ink-muted">
+          This company gives its {value.byClass.map((what) => (what === 'eps' ? 'earnings per share' : 'number of shares')).join(' and ')} for each class of shares. The SEC’s data leaves classes out, so {missing(value.byClass)} here.
+        </p>
+      )}
     </div>
   );
 }
@@ -345,7 +368,7 @@ function CompanyPick({ company, list, onPick }: { company: Company | null; list:
           />
         </div>
         <div ref={options} id="fundamentals-found" role="listbox" aria-label="Companies" className="max-h-[min(360px,50vh)] overflow-y-auto p-1">
-          {found.length === 0 && <p className="px-2.5 py-3 text-ink-muted">{text.trim() === '' ? 'The list of companies is not here yet.' : 'No company the SEC lists matches.'}</p>}
+          {found.length === 0 && <p className="px-2.5 py-3 text-ink-muted">{text.trim() === '' ? 'The list of companies is not here yet.' : 'No company matches. Newly listed ones come with the next update of the app.'}</p>}
           {found.map((c, i) => (
             <button
               key={c.symbol}
@@ -394,7 +417,7 @@ function Status({ tab, clock }: { tab: Fundamentals; clock: (ms: number) => stri
               <li key={s.name} className="flex flex-col">
                 <span className="flex justify-between gap-3">
                   <span>{s.name}</span>
-                  <span className="tnum text-ink-muted">{s.at === null ? '—' : clock(s.at)}</span>
+                  <span className="tnum text-ink-muted">{s.at === null ? '—' : Date.now() - s.at > 86_400_000 ? day(s.at) : clock(s.at)}</span>
                 </span>
                 {s.error !== null && <span className="text-[12.5px] text-warn">{withoutName(s.error)}</span>}
               </li>

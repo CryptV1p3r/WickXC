@@ -43,9 +43,13 @@ test('fills itself with the reports of the largest company, at the last closing 
   await expect(page.getByTestId('fundamentals-price')).toHaveText(close.toFixed(2));
   await expect(page.getByTestId('fundamentals-valuation')).toContainText('Close, Dec 23');
   await expect(page.getByTestId('fundamentals-pe')).toHaveText((close / eps).toFixed(1));
+  await expect(page.getByTestId('fundamentals-valuation')).toContainText('12 months to Sep 2025');
   await expect(page.getByTestId('fundamentals-report')).toHaveText('Quarterly report of Nov 5, 2025');
   await expect(page.getByTestId('fundamentals-report')).toHaveAttribute('href', /^https:\/\/www\.sec\.gov\//);
   await expect(page.getByTestId('fundamentals-status')).toHaveText(/^Updated \d/);
+  // Newer reports are due by now, and the SEC's data does not have them.
+  await expect(page.getByTestId('fundamentals-behind')).toContainText('ends in Sep 2025');
+  await expect(page.getByTestId('fundamentals-behind').getByRole('link')).toHaveAttribute('href', new RegExp(`^https://www\\.sec\\.gov/.*${COMPANIES[0]?.cik ?? ''}`));
   expect(sec.asked).toEqual(['companies', COMPANIES[0]?.cik]);
   await page.screenshot({ path: `${SCREENSHOT_DIR}/fundamentals.png` });
 
@@ -83,6 +87,13 @@ test('finds a company by its name or ticker, and remembers it', async ({ page })
   await expect(page.getByTestId('fundamentals-empty')).toContainText('No quarterly figures for NRDV');
   await page.getByRole('button', { name: 'Show annual figures' }).click();
   await expect(column(page).first()).toContainText('FY2024');
+
+  // A bank that files under a new number since 2024 keeps its older years, and gives its share count by class only.
+  await find(page, 'quarry bay');
+  await page.getByTestId('fundamentals-period-FY').click();
+  await expect(column(page)).toHaveText(['FY2024Dec 2024', 'FY2023Dec 2023', 'FY2022Dec 2022']);
+  expect(await value(page, 'net_income', 2)).toBe(figure('QBAY', 'net_income', 'FY', '2022-12-31')?.value);
+  await expect(page.getByTestId('fundamentals-by-class')).toContainText('market cap and P/S are missing');
 
   // A fund files no figures: that is an answer, not a failure.
   await find(page, 'quiet meadow');

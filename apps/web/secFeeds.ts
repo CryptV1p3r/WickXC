@@ -3,11 +3,18 @@
  * answers no page of another site. The page sends a company's number (CIK) and never an address.
  * A company's document holds everything it ever reported, up to some 30 MB, so it is read here and
  * the page gets the few figures it shows.
+ *
+ * The SEC's list of companies is another matter: it is on www.sec.gov, which refuses programs that
+ * name no one to write to. The app brings a copy (`sec-companies.json`), and asks for today's list
+ * only when its owner set a name of their own.
  */
+
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 import type { Connect } from 'vite';
 
-import { parseSecCompanies, parseSecCompanyFacts } from '../../packages/sdk-ts/src/market/sec.ts';
+import { parseSecCompanies, parseSecCompanyFacts, SEC_PREDECESSORS, type SecCompany } from '../../packages/sdk-ts/src/market/sec.ts';
 import { Http, sendJson, type Fetch } from './feedHttp.ts';
 import { SourceError } from './src/calendar/parse.ts';
 import type { FeedAnswer } from './src/calendar/sources.ts';
@@ -32,8 +39,12 @@ const MAX_KEPT = 40;
 /** `companies`, or a company's ten digits. */
 type SecFeedId = string;
 
-const addressOf = (id: SecFeedId): string =>
-  id === 'companies' ? 'https://www.sec.gov/files/company_tickers_exchange.json' : `https://data.sec.gov/api/xbrl/companyfacts/CIK${id}.json`;
+export const COMPANIES_URL = 'https://www.sec.gov/files/company_tickers_exchange.json';
+/** The copy of that list, renewed by `scripts/sec-companies.ts`. */
+export const COMPANIES_FILE = fileURLToPath(new URL('./sec-companies.json', import.meta.url));
+const factsUrl = (cik: string): string => `https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`;
+
+const siteOf = (id: SecFeedId): string => new URL(id === 'companies' ? COMPANIES_URL : factsUrl(id)).host;
 
 export class SecFeeds {
   private readonly kept = new Map<SecFeedId, FeedAnswer & { at: number }>();
@@ -43,13 +54,16 @@ export class SecFeeds {
   /** The last request in line. */
   private line: Promise<unknown> = Promise.resolve();
   private lastAsked = Number.NEGATIVE_INFINITY;
-  private refusedUntil = 0;
+  /** By site: www.sec.gov can refuse what data.sec.gov answers. */
+  private readonly refusedUntil = new Map<string, number>();
+  private copy: Promise<FeedAnswer> | null = null;
 
   constructor(
     fetch: Fetch,
     private readonly agent: string = DEFAULT_AGENT,
     private readonly now: () => number = Date.now,
     private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    private readonly readCopy: () => Promise<string> = () => readFile(COMPANIES_FILE, 'utf8'),
   ) {
     this.http = new Http(fetch, NAME, undefined, MAX_BYTES);
   }
@@ -58,13 +72,35 @@ export class SecFeeds {
    * The list of companies, or a company's figures: `value` is `null` with a time when the SEC has none for it. With
    * `after`, an answer from then on.
    */
-  get(id: SecFeedId, after: number | null = null): Promise<FeedAnswer> {
+  async get(id: SecFeedId, after: number | null = null): Promise<FeedAnswer> {
+    if (id !== 'companies') return this.answer(id, after);
+    if (this.agent === DEFAULT_AGENT) return this.brought();
+    const today = await this.answer(id, after);
+    return today.value === null ? { ...(await this.brought()), error: today.error } : today;
+  }
+
+  /** The list the app brings along, as old as its file says. */
+  private brought(): Promise<FeedAnswer> {
+    this.copy ??= this.readCopy()
+      .then((text): FeedAnswer => {
+        const list = JSON.parse(text) as { as_of: string };
+        const value: SecCompany[] = parseSecCompanies(list);
+        return { at: Date.parse(list.as_of), value, error: null };
+      })
+      .catch((): FeedAnswer => {
+        this.copy = null;
+        return { at: null, value: null, error: `${NAME} list of companies could not be read` };
+      });
+    return this.copy;
+  }
+
+  private answer(id: SecFeedId, after: number | null): Promise<FeedAnswer> {
     const running = this.running.get(id);
     if (running !== undefined) return running;
     const [now, kept, failed] = [this.now(), this.kept.get(id), this.failed.get(id)];
     const ttl = id === 'companies' ? SEC_COMPANIES_TTL_MS : SEC_COMPANY_TTL_MS;
     if (kept !== undefined && (now - kept.at < AGAIN_MS || (after === null ? now - kept.at < ttl : kept.at >= after))) return Promise.resolve(kept);
-    if (now < this.refusedUntil || (failed !== undefined && now - failed.at < SPACING_MS)) return Promise.resolve(this.without(id, failed?.error ?? this.refusal()));
+    if (this.refuses(id) || (failed !== undefined && now - failed.at < SPACING_MS)) return Promise.resolve(this.without(id, failed?.error ?? this.refusal()));
     const run = this.ask(id).finally(() => this.running.delete(id));
     this.running.set(id, run);
     return run;
@@ -74,16 +110,17 @@ export class SecFeeds {
     return { ...(this.kept.get(id) ?? { at: null, value: null }), error };
   }
 
+  private refuses(id: SecFeedId): boolean {
+    return this.now() < (this.refusedUntil.get(siteOf(id)) ?? 0);
+  }
+
   private refusal(): string {
     return `${NAME} takes no more requests from this address for some minutes`;
   }
 
   private async ask(id: SecFeedId): Promise<FeedAnswer> {
     const turn = this.line.then(async () => {
-      if (this.now() < this.refusedUntil) throw new SourceError(this.refusal());
-      const pause = this.lastAsked + SPACING_MS - this.now();
-      if (pause > 0) await this.sleep(pause);
-      this.lastAsked = this.now();
+      if (this.refuses(id)) throw new SourceError(this.refusal());
       return this.load(id);
     });
     this.line = turn.catch(() => undefined);
@@ -103,21 +140,30 @@ export class SecFeeds {
   }
 
   private async load(id: SecFeedId): Promise<unknown> {
-    let body: string;
+    if (id === 'companies') return parseSecCompanies(await this.read(id, COMPANIES_URL));
+    const facts = await this.read(id, factsUrl(id));
+    if (facts === null) return null;
+    // A company that moved under a new number has its earlier reports under the old one.
+    const before = SEC_PREDECESSORS[id];
+    return parseSecCompanyFacts(facts, '', before === undefined ? null : await this.read(id, factsUrl(before)));
+  }
+
+  private async read(id: SecFeedId, url: string): Promise<unknown> {
+    const pause = this.lastAsked + SPACING_MS - this.now();
+    if (pause > 0) await this.sleep(pause);
+    this.lastAsked = this.now();
     try {
-      body = await this.http.text(addressOf(id), { headers: { 'User-Agent': this.agent, Accept: 'application/json' } });
+      return JSON.parse(await this.http.text(url, { headers: { 'User-Agent': this.agent, Accept: 'application/json' } })) as unknown;
     } catch (error) {
       if (!(error instanceof SourceError)) throw error;
       // Funds, trusts and most foreign companies' second listings file no figures.
       if (error.status === 404 && id !== 'companies') return null;
       if (error.status === 403 || error.status === 429) {
-        this.refusedUntil = this.now() + REFUSED_MS;
+        this.refusedUntil.set(siteOf(id), this.now() + REFUSED_MS);
         throw new SourceError(this.refusal(), error.status);
       }
       throw error;
     }
-    const payload: unknown = JSON.parse(body);
-    return id === 'companies' ? parseSecCompanies(payload) : parseSecCompanyFacts(payload, '');
   }
 }
 

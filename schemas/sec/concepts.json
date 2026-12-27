@@ -6,6 +6,7 @@
       "concepts": [
         ["us-gaap", "RevenuesNetOfInterestExpense"],
         ["us-gaap", "Revenues"],
+        ["us-gaap", "RegulatedAndUnregulatedOperatingRevenue"],
         ["us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"],
         ["us-gaap", "SalesRevenueNet"],
         ["us-gaap", "RevenueFromContractWithCustomerIncludingAssessedTax"],
@@ -25,6 +26,7 @@
       "kind": "flow",
       "concepts": [
         ["us-gaap", "NetIncomeLoss"],
+        ["us-gaap", "NetIncomeLossAvailableToCommonStockholdersBasic"],
         ["us-gaap", "ProfitLoss"],
         ["ifrs-full", "ProfitLossAttributableToOwnersOfParent"],
         ["ifrs-full", "ProfitLoss"]
@@ -35,6 +37,7 @@
       "concepts": [
         ["us-gaap", "EarningsPerShareDiluted"],
         ["us-gaap", "EarningsPerShareBasicAndDiluted"],
+        ["us-gaap", "IncomeLossFromContinuingOperationsPerDilutedShare"],
         ["ifrs-full", "DilutedEarningsLossPerShare"]
       ]
     },
@@ -51,6 +54,11 @@
       "concepts": [
         ["us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"],
         ["us-gaap", "PaymentsToAcquireProductiveAssets"],
+        ["us-gaap", "PaymentsToAcquireOilAndGasPropertyAndEquipment"],
+        ["us-gaap", "PaymentsToAcquireOtherPropertyPlantAndEquipment"],
+        ["us-gaap", "PaymentsForCapitalImprovements"],
+        ["us-gaap", "PaymentsToAcquireOtherProductiveAssets"],
+        ["us-gaap", "PaymentsForProceedsFromProductiveAssets"],
         ["ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"]
       ]
     },
@@ -76,6 +84,8 @@
       "concepts": [
         ["us-gaap", "CashAndCashEquivalentsAtCarryingValue"],
         ["us-gaap", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"],
+        ["us-gaap", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAndDiscontinuedOperations"],
+        ["us-gaap", "Cash"],
         ["ifrs-full", "CashAndCashEquivalents"]
       ]
     },
@@ -83,7 +93,14 @@
       "kind": "balance",
       "concepts": [
         ["us-gaap", "LongTermDebtNoncurrent"],
+        ["us-gaap", "LongTermDebtAndCapitalLeaseObligations"],
+        ["us-gaap", "LongTermNotesPayable"],
         ["us-gaap", "LongTermDebt"],
+        ["us-gaap", "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"],
+        ["us-gaap", "UnsecuredLongTermDebt"],
+        ["us-gaap", "SeniorLongTermNotes"],
+        ["us-gaap", "ConvertibleDebtNoncurrent"],
+        ["us-gaap", "ConvertibleLongTermNotesPayable"],
         ["ifrs-full", "LongtermBorrowings"]
       ]
     }

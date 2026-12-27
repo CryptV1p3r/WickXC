@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { MarketDataError, SEC_CALCULATED, SEC_METRICS, SEC_SOURCE, parseSecCompanies, parseSecCompanyFacts, type SecReport, type SecSplit } from '../src/index.ts';
+import { MarketDataError, SEC_CALCULATED, SEC_METRICS, SEC_PREDECESSORS, SEC_SOURCE, parseSecCompanies, parseSecCompanyFacts, type SecReport, type SecSplit } from '../src/index.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const json = (...path: string[]): unknown => JSON.parse(readFileSync(join(ROOT, ...path), 'utf8'));
@@ -16,6 +16,7 @@ const json = (...path: string[]): unknown => JSON.parse(readFileSync(join(ROOT, 
 interface Company {
   symbol: string;
   document: { cik: number; entityName: string };
+  earlier?: unknown;
   currency: string;
   splits: SecSplit[];
   report: SecReport;
@@ -27,11 +28,12 @@ it('uses the concepts of the shared table', () => {
   const { metrics } = json('schemas', 'sec', 'concepts.json') as { metrics: unknown };
   expect(SEC_METRICS).toEqual(metrics);
   expect(Object.keys(SEC_METRICS)).toEqual(Object.keys(metrics as object));
+  expect(SEC_PREDECESSORS).toEqual((json('schemas', 'sec', 'predecessors.json') as { predecessors: unknown }).predecessors);
 });
 
 describe('a company', () => {
   it.each(FIXTURE.companies)('$symbol: reads what the books hold', (company) => {
-    const read = parseSecCompanyFacts(company.document, company.symbol.toLowerCase());
+    const read = parseSecCompanyFacts(company.document, company.symbol.toLowerCase(), company.earlier ?? null);
     expect(read.rows.map((r) => [r.metric, r.fiscal_period, r.period_end, r.value, r.unit, r.form, r.filed, r.source === SEC_CALCULATED])).toEqual(company.rows);
     expect(read.rows.every((r) => r.symbol === company.symbol && r.cik === read.cik && [SEC_SOURCE, SEC_CALCULATED].includes(r.source))).toBe(true);
     expect(read).toMatchObject({
@@ -48,6 +50,39 @@ describe('a company', () => {
     const years = new Map(rows.map((r) => [r.period_end, r.fiscal_year]));
     expect(years.get('2022-01-01')).toBe(2021);
     expect(years.get('2022-12-31')).toBe(2022);
+  });
+
+  // After a merger a company may restate its older share counts too, by any factor.
+  it.each([
+    [4, [4]],
+    [0.1, [0.1]],
+    [4.39, []],
+    [96.4, []],
+  ])('counts restated by %s are a split only when that is a ratio of whole numbers', (factor, ratios) => {
+    const count = (year: number, val: number, filed: string) => ({ start: `${year}-01-01`, end: `${year}-12-31`, val, form: '10-K', filed, accn: filed });
+    const counts: [number, number][] = [
+      [2021, 100_000_000],
+      [2022, 104_000_000],
+      [2023, 109_000_000],
+    ];
+    const facts = [...counts.map(([y, n]) => count(y, n, '2024-02-10')), ...counts.slice(1).map(([y, n]) => count(y, Math.round(n * factor), '2025-02-10'))];
+    const document = { cik: 1, facts: { 'us-gaap': { WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: facts } } } } };
+    expect(parseSecCompanyFacts(document, 'ONE').splits.map((s) => s.ratio)).toEqual(ratios);
+  });
+
+  it.each([
+    // A utility that gives the power plants it buys, and what it builds in no concept at all.
+    [{ PaymentsToAcquireProductiveAssets: [155, 399, 3_453] }, undefined],
+    // Another gives what it builds as improvements.
+    [{ PaymentsToAcquireProductiveAssets: [155, 399, 3_453], PaymentsForCapitalImprovements: [6_100, 6_500, 7_000] }, 7_000],
+  ])('takes what a utility buys for no capital expenditure: %o', (spent, capex) => {
+    const report = { form: '10-K', filed: '2026-02-10', accn: '1' };
+    const balance = [2023, 2024, 2025].map((y) => ({ ...report, end: `${y}-12-31`, val: 100_000 }));
+    const flow = (values: number[]) => values.map((val, i) => ({ ...report, start: `${2023 + i}-01-01`, end: `${2023 + i}-12-31`, val }));
+    const concepts = { LiabilitiesAndStockholdersEquity: balance, RegulatoryAssetsNoncurrent: balance, ...Object.fromEntries(Object.entries(spent).map(([name, values]) => [name, flow(values)])) };
+    const facts = Object.fromEntries(Object.entries(concepts).map(([name, list]) => [name, { units: { USD: list } }]));
+    const { rows } = parseSecCompanyFacts({ cik: 1, facts: { 'us-gaap': facts } }, 'ONE');
+    expect(rows.findLast((r) => r.metric === 'capex')?.value).toBe(capex);
   });
 
   it('leaves damaged facts out', () => {
@@ -81,6 +116,7 @@ describe('the list of companies', () => {
       { symbol: 'KTCR', cik: '0009990002', name: 'Kettle & Crane Stores, Inc.', exchange: 'NYSE' },
       { symbol: 'KTCR-B', cik: '0009990002', name: 'Kettle & Crane Stores, Inc.', exchange: 'NYSE' },
       { symbol: 'NRDV', cik: '0009990003', name: 'Nordvik Energi ASA', exchange: null },
+      { symbol: 'QBAY', cik: '0009990004', name: 'Quarry Bay Holdings Inc.', exchange: 'NYSE' },
     ]);
   });
 

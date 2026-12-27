@@ -7,12 +7,12 @@ document plus a thin fetcher, so tests run on recorded payloads and users can lo
 downloaded themselves::
 
     from quantterminal import DataLake
-    from quantterminal.market import MarketData, fetch_sec_companyfacts, parse_sec_companyfacts
+    from quantterminal.market import MarketData, fetch_sec_fundamentals
 
     with DataLake("lake.duckdb") as lake:
         market = MarketData(lake)
-        facts = fetch_sec_companyfacts("0000320193")  # needs QT_SEC_USER_AGENT
-        market.upsert("fundamentals", parse_sec_companyfacts(facts, "AAPL"))
+        rows = fetch_sec_fundamentals("0000320193", "AAPL")  # needs QT_SEC_USER_AGENT
+        market.upsert("fundamentals", rows)
         market.export("fundamentals", "fundamentals.parquet")
 
 Sources:
@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from .sec import SEC_METRICS, parse_sec_companyfacts
+from .sec import SEC_METRICS, SEC_PREDECESSORS, parse_sec_companyfacts
 
 if TYPE_CHECKING:
     from .lake import DataLake
@@ -60,6 +60,7 @@ __all__ = [
     "fetch_fred_vintages",
     "fetch_ishares_holdings",
     "fetch_sec_companyfacts",
+    "fetch_sec_fundamentals",
     "fetch_sec_tickers",
     "first_releases",
     "ishares_holdings_date",
@@ -175,6 +176,7 @@ Row = dict[str, Any]
 
 
 # -- SEC EDGAR -------------------------------------------------------------------------------------
+
 
 def _date(text: str) -> date:
     return date.fromisoformat(text)
@@ -394,6 +396,13 @@ def fetch_sec_companyfacts(cik: str) -> dict[str, Any]:
     url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{int(cik):010d}.json"
     payload: dict[str, Any] = json.loads(_get(url, _sec_headers()))
     return payload
+
+
+def fetch_sec_fundamentals(cik: str, symbol: str) -> list[Row]:
+    """The rows of a company, with the reports from before it got a new number at the SEC."""
+    before = SEC_PREDECESSORS.get(f"{int(cik):010d}")
+    earlier = None if before is None else fetch_sec_companyfacts(before)
+    return parse_sec_companyfacts(fetch_sec_companyfacts(cik), symbol, earlier)
 
 
 def _fred_key() -> str:

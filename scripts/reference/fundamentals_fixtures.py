@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Generates the fundamentals fixture: SEC ``companyfacts`` documents of three made-up companies,
+"""Generates the fundamentals fixture: SEC ``companyfacts`` documents of four made-up companies,
 with the figures their books really hold.
 
 Each company starts as a ledger of quarters. From it come the reports such a company files, with
@@ -18,15 +18,26 @@ does not reproduce them.
 * ``KTCR``, 52 or 53 weeks in quarters of 12, 12, 12 and 16 or 17 weeks, some years ending in
   January: two classes of shares, so its first page has no total count (one of years ago is left)
   and its balance sheet counts one class. Turns eight shares into one in 2023 and gives the
-  fourth quarter of 2021 in its annual report.
+  fourth quarter of 2021 in its annual report. What it spends on its offices is there under the
+  usual concept of capital expenditure, and with its shops under another.
 * ``NRDV``, a foreign company: IFRS concepts in kroner on Form 20-F, once a year, with the newest
-  year also in dollars.
+  year also in dollars, and its average shares in millions. Until 2022 its bonds are in what it
+  borrowed, from 2023 they stand apart.
+* ``QBAY``, a bank that moved under a new holding company in 2024: its earlier reports are in a
+  second document, which goes on afterwards with figures of its own. It gives no total revenue, only
+  net interest, other income and the fees in it, and what its buildings cost to run as a cost of
+  revenue. Several classes of shares, so no averages: its split of three for one in 2024 shows in
+  the earnings per share alone, and the year 2024 has them under another concept than its
+  quarters. Its reports hold three slips: the net income of 2023 is there a second time as that of
+  the fourth quarter, the cash flow of 2024 only as that, and one quarter's net income is a
+  thousand times too large in a later report.
 
 Money is in whole units, per share in hundredths; arithmetic is ``decimal.Decimal``.
 
 Output: ``fixtures/fundamentals/companies.json``: per company the document, the currency, the
-splits, the newest report and the rows ``[metric, period, period_end, value, unit, form, filed,
-calculated]``, and a ``company_tickers_exchange.json`` with the companies in it. Regenerate with:
+splits, the newest report, the rows ``[metric, period, period_end, value, unit, form, filed,
+calculated]`` and, for ``QBAY``, the ``earlier`` document; then a ``company_tickers_exchange.json``
+with the companies in it. Regenerate with:
 
     uv run scripts/reference/fundamentals_fixtures.py
 """
@@ -579,6 +590,10 @@ def kettle() -> dict[str, Any]:
         shares = int(books.average(parts) * times(f))
         f.add("us-gaap:Revenues", "USD", start, end, books.flow(parts, "revenue"))
         f.add("us-gaap:ProfitLoss", "USD", start, end, books.flow(parts, "net_income"))
+        spent = books.flow(parts, "capex")
+        f.add("us-gaap:PaymentsToAcquireProductiveAssets", "USD", start, end, spent)
+        offices = spent // 25
+        f.add("us-gaap:PaymentsToAcquirePropertyPlantAndEquipment", "USD", start, end, offices)
         f.add("us-gaap:WeightedAverageNumberOfSharesOutstandingBasic", "shares", start, end, shares)
         f.add(
             "us-gaap:EarningsPerShareBasicAndDiluted",
@@ -629,7 +644,7 @@ def kettle() -> dict[str, Any]:
         start = so_far[0].start
         stated = given.get((q.start, q.end))
         f = stated or next(f for f in filings if f.form == "10-K" and f.filed > q.end)
-        for metric in ("revenue", "net_income"):
+        for metric in ("revenue", "net_income", "capex"):
             out.add(metric, "Q", q.end, q.flows[metric], "USD", f, calculated=stated is None)
         if stated is not None:
             value = eps([q], f)
@@ -649,7 +664,7 @@ def kettle() -> dict[str, Any]:
         )
         if number == 3:
             f = given[start, q.end]
-            for metric in ("revenue", "net_income"):
+            for metric in ("revenue", "net_income", "capex"):
                 out.add(metric, "FY", q.end, books.flow(so_far, metric), "USD", f)
             out.add(
                 "eps_diluted",
@@ -698,7 +713,7 @@ def nordvik() -> dict[str, Any]:
         "cash": "ifrs-full:CashAndCashEquivalents",
         "long_term_debt": "ifrs-full:LongtermBorrowings",
     }
-    shares = 310_000_000
+    shares, bonds_apart = 310_000_000, date(2023, 1, 1)
     filings = [
         Filing("20-F", date(y + 1, 3, 14), f"{cik:010d}-{(y + 1) % 100:02d}-{y - 2020:06d}")
         for y in range(2021, 2025)
@@ -717,10 +732,16 @@ def nordvik() -> dict[str, Any]:
                 end,
                 per_share(books.flow(parts, "net_income"), shares),
             )
-            f.add("ifrs-full:AdjustedWeightedAverageShares", "shares", start, end, shares)
+            f.add("ifrs-full:AdjustedWeightedAverageShares", "shares", start, end, shares // 10**6)
             if back < 2:
                 for metric, concept in balances.items():
-                    f.add(concept, "NOK", None, end, parts[-1].balances[metric])
+                    value = parts[-1].balances[metric]
+                    if metric == "long_term_debt":
+                        bonds = value * 3 // 4
+                        value -= bonds if end >= bonds_apart else 0
+                        name = "ifrs-full:NoncurrentPortionOfNoncurrentBondsIssued"
+                        f.add(name, "NOK", None, end, bonds)
+                    f.add(concept, "NOK", None, end, value)
         end = books.year(year)[-1].end
         f.add("dei:EntityCommonStockSharesOutstanding", "shares", None, end, shares - 1_000_000)
         out.add("shares_outstanding", "FY", end, shares - 1_000_000, "shares", f)
@@ -745,7 +766,9 @@ def nordvik() -> dict[str, Any]:
         )
         for metric in balances:
             for period in ("FY", "Q"):
-                out.add(metric, period, end, parts[-1].balances[metric], "NOK", day)
+                sum_ = metric == "long_term_debt" and end >= bonds_apart
+                value = parts[-1].balances[metric]
+                out.add(metric, period, end, value, "NOK", day, calculated=sum_)
     return {
         "symbol": "NRDV",
         "document": document(cik, "Nordvik Energi ASA", filings),
@@ -756,11 +779,160 @@ def nordvik() -> dict[str, Any]:
     }
 
 
+# -- QBAY ------------------------------------------------------------------------------------------
+
+
+def quarry() -> dict[str, Any]:
+    cik, old_cik = 9990004, 9990005
+    ends = [month_end(y, m) for y in range(2022, 2026) for m in (3, 6, 9, 12)][:15]
+    books = Books(quarters_of(ends, date(2022, 1, 1), random.Random(53), 40_000_000))
+    for i, q in enumerate(books.quarters):
+        q.average_shares = 700_000 + 1_000 * i  # before one became three
+        q.flows["interest"] = q.flows["revenue"] * 7 // 10
+        q.flows["other"] = q.flows["revenue"] - q.flows["interest"]
+        q.flows["fees"] = q.flows["other"] * 6 // 10
+    moved_from, split_from, times = date(2024, 7, 1), date(2024, 10, 1), 3
+    income = {
+        "interest": "us-gaap:InterestIncomeExpenseNet",
+        "other": "us-gaap:NoninterestIncome",
+        "fees": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+        "cost": "us-gaap:CostOfRevenue",
+        "net_income": "us-gaap:NetIncomeLoss",
+    }
+    cash = "us-gaap:NetCashProvidedByUsedInOperatingActivities"
+    balances = {
+        "total_assets": "us-gaap:Assets",
+        "total_liabilities": "us-gaap:Liabilities",
+        "long_term_debt": "us-gaap:LongTermDebtAndCapitalLeaseObligations",
+    }
+    filings: list[Filing] = []
+    versions: dict[tuple[str, date, date], list[Filing]] = {}
+
+    def give(
+        f: Filing, metric: str, concept: str, parts: list[Quarter], value: int | Decimal
+    ) -> None:
+        start, end = parts[0].start, parts[-1].end
+        f.add(concept, "USD/shares" if metric == "eps" else "USD", start, end, value)
+        versions.setdefault((metric, start, end), []).append(f)
+
+    def eps(parts: list[Quarter], f: Filing) -> Decimal:
+        shares = books.average(parts) * (times if f.filed >= split_from else 1)
+        return per_share(books.flow(parts, "net_income"), shares)
+
+    for i, q in enumerate(books.quarters):
+        year, number = divmod(i, 4)
+        annual = number == 3
+        filed = q.end + (45 if annual else 38) * DAY
+        own = cik if filed >= moved_from else old_cik
+        form = "10-K" if annual else "10-Q"
+        f = Filing(form, filed, f"{own:010d}-{filed:%y}-{i + 1:06d}")
+        filings.append(f)
+        for back in range(min(year, 1) + 1):
+            so_far = books.year(year - back)[: number + 1]
+            for parts in [so_far] if annual or number == 0 else [[so_far[-1]], so_far]:
+                for metric, concept in income.items():
+                    slip = metric == "net_income" and i == 12 and back == 1
+                    value = books.flow(parts, metric) * (1000 if slip else 1)
+                    give(f, metric, concept, parts, value)
+                if i == 11 and back == 0:
+                    other = "us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare"
+                    f.add(other, "USD/shares", parts[0].start, parts[-1].end, eps(parts, f))
+                else:
+                    give(f, "eps", "us-gaap:EarningsPerShareDiluted", parts, eps(parts, f))
+            if i == 11 and back == 0:
+                # The year's cash flow, dated as the last quarter's.
+                f.add(cash, "USD", q.start, q.end, books.flow(so_far, "operating_cash_flow"))
+            else:
+                flow = books.flow(so_far, "operating_cash_flow")
+                give(f, "operating_cash_flow", cash, so_far, flow)
+        if i == 7:
+            year_income = books.flow(books.year(year), "net_income")
+            f.add(income["net_income"], "USD", q.start, q.end, year_income)
+        for metric, concept in balances.items():
+            f.add(concept, "USD", None, q.end, q.balances[metric])
+        property_ = q.balances["total_assets"] // 50
+        f.add("us-gaap:RealEstateInvestmentPropertyNet", "USD", None, q.end, property_)
+    # The old company goes on reporting for itself.
+    last_day = books.quarters[9].end
+    left = Filing("10-Q", date(2024, 8, 20), f"{old_cik:010d}-24-000090")
+    left.add(income["net_income"], "USD", books.quarters[9].start, last_day, 1)
+    left.add(balances["total_assets"], "USD", None, last_day, 2)
+
+    out = Expected()
+    today = Decimal("0.0001")
+
+    def said(metric: str, parts: list[Quarter]) -> list[Filing]:
+        return versions.get((metric, parts[0].start, parts[-1].end), [])
+
+    def scaled(parts: list[Quarter], f: Filing) -> Decimal:
+        return eps(parts, f) if f.filed >= split_from else eps(parts, f) / times
+
+    for i, q in enumerate(books.quarters):
+        year, number = divmod(i, 4)
+        so_far = books.year(year)[: number + 1]
+        report_ = filings[i]
+        # What no report gives by the quarter is worked out from the figures as first reported.
+        stated = said("net_income", [q])
+        f = stated[-1] if stated else report_
+        revenue = q.flows["interest"] + q.flows["other"]
+        out.add("revenue", "Q", q.end, revenue, "USD", f, calculated=True)
+        out.add("net_income", "Q", q.end, q.flows["net_income"], "USD", f, calculated=not stated)
+        if stated:
+            share = scaled([q], f)
+        elif i == 11:
+            # The year less what the latest reports say of its other quarters.
+            parts = [(p, said("eps", [p])[-1]) for p in so_far[:-1]]
+            share = scaled(so_far, report_) - sum(scaled([p], g) for p, g in parts)
+            f = max((g for _, g in parts), key=lambda g: g.filed)
+        else:
+            share = scaled(so_far, report_) - scaled(so_far[:-1], filings[i - 1])
+        share = share.quantize(today, ROUND_HALF_UP)
+        out.add("eps_diluted", "Q", q.end, share, "USD/shares", f, calculated=not stated)
+        flow = said("operating_cash_flow", [q])
+        out.add(
+            "operating_cash_flow",
+            "Q",
+            q.end,
+            q.flows["operating_cash_flow"],
+            "USD",
+            flow[-1] if flow else report_,
+            calculated=not flow,
+        )
+        if number == 3:
+            f = said("net_income", so_far)[-1]
+            revenue = books.flow(so_far, "interest") + books.flow(so_far, "other")
+            out.add("revenue", "FY", q.end, revenue, "USD", f, calculated=True)
+            out.add("net_income", "FY", q.end, books.flow(so_far, "net_income"), "USD", f)
+            share = scaled(so_far, f).quantize(today, ROUND_HALF_UP)
+            out.add("eps_diluted", "FY", q.end, share, "USD/shares", f)
+            g = [report_, *said("operating_cash_flow", so_far)][-1]
+            cash_flow = books.flow(so_far, "operating_cash_flow")
+            out.add("operating_cash_flow", "FY", q.end, cash_flow, "USD", g)
+        for period in ("FY", "Q") if number == 3 else ("Q",):
+            for metric in balances:
+                out.add(metric, period, q.end, q.balances[metric], "USD", report_)
+    before = [f for f in filings if f.filed < moved_from]
+    return {
+        "symbol": "QBAY",
+        "document": document(cik, "Quarry Bay Holdings Inc.", filings[len(before) :]),
+        "earlier": document(old_cik, "Quarry Bay Bancorp", [*before, left]),
+        "currency": "USD",
+        "splits": [
+            {
+                "ratio": times,
+                "filed": next(f for f in filings if f.filed >= split_from).filed.isoformat(),
+            }
+        ],
+        "report": report(cik, filings[-1], books.quarters[-1].end),
+        "rows": out.sorted(),
+    }
+
+
 def main() -> None:
-    companies = [lantern(), kettle(), nordvik()]
+    companies = [lantern(), kettle(), nordvik(), quarry()]
     listed = [
         [c["document"]["cik"], c["document"]["entityName"], c["symbol"], e]
-        for c, e in zip(companies, ("Nasdaq", "NYSE", None), strict=True)
+        for c, e in zip(companies, ("Nasdaq", "NYSE", None, "NYSE"), strict=True)
     ]
     directory = {
         "fields": ["cik", "name", "ticker", "exchange"],
@@ -769,7 +941,7 @@ def main() -> None:
             *listed[:2],
             [9990002, "Kettle & Crane Stores, Inc.", "KTCR-B", "NYSE"],
             [0, "", "", None],
-            listed[2],
+            *listed[2:],
         ],
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)

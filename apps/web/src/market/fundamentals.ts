@@ -94,10 +94,14 @@ export function statement(rows: readonly FundamentalRow[], period: Period, limit
 }
 
 export interface Valuation {
-  /** Diluted EPS of the last four quarters, or of the last fiscal year when quarters are missing. */
+  /** Diluted EPS of the last four quarters, or of the last fiscal year when it has just ended or quarters are missing. */
   eps: number | null;
   epsBasis: 'TTM' | 'FY' | null;
+  /** The last day of that time. */
+  epsEnd: string | null;
   shares: number | null;
+  /** The day they were counted. */
+  sharesAt: string | null;
   marketCap: number | null;
   priceToEarnings: number | null;
   /** Revenue over the same basis as EPS. */
@@ -108,20 +112,29 @@ export interface Valuation {
    * US can stand for several of a `foreign` company's.
    */
   unmatched: 'currency' | 'foreign' | null;
+  /**
+   * What the reports give for each class of shares only, which the SEC's data leaves out: the earnings per share, the number of
+   * shares, or both.
+   */
+  byClass: ('eps' | 'shares')[];
 }
 
-/** Trailing sum of a flow metric over the last four consecutive quarters, else the last fiscal year. */
-function trailing(rows: readonly FundamentalRow[], metric: string): { value: number | null; basis: 'TTM' | 'FY' | null } {
+/** The last fiscal year of a flow metric, or the sum of the last four consecutive quarters when they go on after it. */
+function trailing(rows: readonly FundamentalRow[], metric: string): { value: number | null; basis: 'TTM' | 'FY' | null; end: string | null } {
   const newestFirst = (period: Period) => rows.filter((r) => r.metric === metric && r.fiscal_period === period).sort((a, b) => b.period_end.localeCompare(a.period_end));
   const last4 = newestFirst('Q').slice(0, 4);
   const annual = newestFirst('FY')[0];
   const [first, last] = [last4[3], last4[0]];
   // Four quarter ends span about nine months when consecutive.
   if (FLOWS.has(metric) && first !== undefined && last !== undefined && daysBetween(first.period_end, last.period_end) > 240 && daysBetween(first.period_end, last.period_end) < 310) {
-    if (annual === undefined || annual.period_end <= last.period_end) return { value: last4.reduce((s, r) => s + r.value, 0), basis: 'TTM' };
+    // Per share, the quarters of a year do not quite add up to it, so a year that has just ended counts as it was reported.
+    if (annual === undefined || annual.period_end < last.period_end) return { value: last4.reduce((s, r) => s + r.value, 0), basis: 'TTM', end: last.period_end };
   }
-  return annual === undefined ? { value: null, basis: null } : { value: annual.value, basis: 'FY' };
+  return annual === undefined ? { value: null, basis: null, end: null } : { value: annual.value, basis: 'FY', end: annual.period_end };
 }
+
+/** Older than a year against the newest figures. */
+const STALE_DAYS = 380;
 
 /** Shares of this ticker for each one the company counts: Berkshire Hathaway reports in class A shares, and one is 1,500 of class B. */
 const PER_COUNTED_SHARE: Readonly<Record<string, number>> = { 'BRK-B': 1_500 };
@@ -132,21 +145,52 @@ export const currencyOf = (rows: readonly FundamentalRow[]): string => rows.find
 /** Valuation at `price` in US dollars from the latest share count and trailing earnings and revenue. */
 export function valuation(rows: readonly FundamentalRow[], price: number | null): Valuation {
   const each = PER_COUNTED_SHARE[rows[0]?.symbol ?? ''] ?? 1;
-  const [eps, revenue] = [trailing(rows, 'eps_diluted'), trailing(rows, 'revenue')];
   const newest = (metric: string) => rows.filter((r) => r.metric === metric).reduce<FundamentalRow | null>((a, b) => (a === null || b.period_end > a.period_end ? b : a), null);
   const unmatched = currencyOf(rows) !== 'USD' ? 'currency' : (newest('net_income')?.form?.startsWith('20-F') ?? false) ? 'foreign' : null;
-  const counted = newest('shares_outstanding')?.value ?? null;
+  // A company can stop to give a figure; the last one it gave says nothing about today.
+  const latest = newest('net_income')?.period_end ?? null;
+  const current = (end: string | null) => end !== null && (latest === null || daysBetween(end, latest) <= STALE_DAYS);
+  const sum = (metric: string) => {
+    const found = trailing(rows, metric);
+    return current(found.end) ? found : { value: null, basis: null, end: null };
+  };
+  const [eps, revenue] = [sum('eps_diluted'), sum('revenue')];
+  const last = newest('shares_outstanding');
+  const count = current(last?.period_end ?? null) ? last : null;
+  const counted = count?.value ?? null;
   const [earned, shares] = [eps.value === null ? null : eps.value / each, counted === null ? null : counted * each];
   const at = unmatched === null ? price : null;
   const marketCap = at === null || shares === null ? null : at * shares;
   return {
     eps: earned,
     epsBasis: eps.basis,
+    epsEnd: eps.end,
     shares,
+    sharesAt: count?.period_end ?? null,
     marketCap,
     priceToEarnings: earned !== null && earned > 0 ? div(at, earned) : null,
     revenue: revenue.value,
     priceToSales: div(marketCap, revenue.value),
     unmatched,
+    byClass: latest === null ? [] : [...(current(newest('eps_diluted')?.period_end ?? null) ? [] : (['eps'] as const)), ...(count === null ? (['shares'] as const) : [])],
   };
+}
+
+/** Days after the end of a period by which its report is due, and some for the SEC to add it to its data. */
+const DUE_DAYS = { quarter: 45 + 10, year: 90 + 10, foreign: 120 + 15 };
+
+/**
+ * The end of the newest period when a later report should be there by `now`, or `null`: the SEC's data of some companies is half a year
+ * behind their reports.
+ */
+export function behindSince(rows: readonly FundamentalRow[], now: number): string | null {
+  const ends = (period: Period) => rows.filter((r) => r.fiscal_period === period && r.metric === 'net_income').map((r) => r.period_end);
+  const [year, quarter] = [ends('FY').sort().at(-1), ends('Q').sort().at(-1)];
+  const newest = quarter ?? year;
+  if (newest === undefined) return null;
+  const since = (now - Date.parse(newest)) / DAY_MS;
+  if (quarter === undefined) return since > 366 + DUE_DAYS.foreign ? newest : null;
+  // The next quarter may end the year, whose report has more time.
+  const ofYear = year === undefined ? 0 : daysBetween(year, newest) % 365;
+  return since > 92 + (ofYear > 240 && ofYear < 300 ? DUE_DAYS.year : DUE_DAYS.quarter) ? newest : null;
 }

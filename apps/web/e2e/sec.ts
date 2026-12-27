@@ -20,7 +20,7 @@ interface Document {
   facts: Record<string, Record<string, { units: Record<string, Fact[]> }>>;
 }
 
-const FIXTURE = JSON.parse(readFileSync(join(import.meta.dirname, '../../../fixtures/fundamentals/companies.json'), 'utf8')) as { directory: { data: unknown[][] }; companies: { symbol: string; document: Document }[] };
+const FIXTURE = JSON.parse(readFileSync(join(import.meta.dirname, '../../../fixtures/fundamentals/companies.json'), 'utf8')) as { directory: { data: unknown[][] }; companies: { symbol: string; document: Document; earlier?: Document }[] };
 
 /** Every company of the fixture, and a fund, which files no figures. */
 export const COMPANIES: readonly SecCompany[] = parseSecCompanies({ ...FIXTURE.directory, data: [...FIXTURE.directory.data, [9990009, 'Quiet Meadow Index Trust', 'QMIT', 'NYSE']] });
@@ -40,7 +40,7 @@ function filedBy(document: Document, day: string): Document {
 
 const factsOf = (symbol: string, day: string) => {
   const company = FIXTURE.companies.find((c) => c.symbol === symbol);
-  return company === undefined ? null : parseSecCompanyFacts(filedBy(company.document, day), symbol);
+  return company === undefined ? null : parseSecCompanyFacts(filedBy(company.document, day), symbol, company.earlier === undefined ? null : filedBy(company.earlier, day));
 };
 
 /** The figures the tab must show for `symbol`. */

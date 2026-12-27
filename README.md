@@ -127,8 +127,9 @@ once is known to others: cancel it at the exchange, then make a new one.
   desktop app has none and still takes a file.
 * **Fundamentals** fills itself too: ten years or twelve quarters of a company's income, balance sheet and cash flow, its
   growth and margins, and its market cap, P/E and P/S at the newest price. It shows the company on the chart, or any other you
-  find by name or ticker. The figures come from the reports companies file with the SEC and need no key. The SEC likes to
-  know who asks: set `QT_SEC_USER_AGENT` to a name and an address before `scripts/start.sh` if you want to tell it.
+  find by name or ticker. The figures come from the reports companies file with the SEC and need no key. The list of
+  companies comes with the app. For today's list, set `QT_SEC_USER_AGENT` to a name and an email address before
+  `scripts/start.sh`: the SEC gives it only to those who say who they are.
 * **Replay** plays the past back: click the bar to start after, or take a date, the first bar or a random one. `Shift`
   with the arrow keys plays, pauses and steps, and paper orders fill on the replayed prices.
 * The **Strategy Tester** reports the account beside buying and holding, drawdowns, results by month, quarter, year and

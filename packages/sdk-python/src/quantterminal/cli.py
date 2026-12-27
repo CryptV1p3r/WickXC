@@ -242,9 +242,7 @@ def _market(args: argparse.Namespace) -> dict[str, Any]:
                     cik = ciks.get(symbol.upper())
                     if cik is None:
                         raise ValueError(f"{symbol} is not in the SEC ticker list")
-                    rows += market.parse_sec_companyfacts(
-                        market.fetch_sec_companyfacts(cik), symbol
-                    )
+                    rows += market.fetch_sec_fundamentals(cik, symbol)
         elif args.dataset == "sp500":
             table = "market_snapshot"
             if args.from_file is not None:

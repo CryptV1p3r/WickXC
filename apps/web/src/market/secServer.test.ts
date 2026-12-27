@@ -2,22 +2,24 @@ import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 
-import type { SecCompanyFacts } from '@quantterminal/sdk';
+import { parseSecCompanies, type SecCompanyFacts } from '@quantterminal/sdk';
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_AGENT, SecFeeds, serveSec } from '../../secFeeds.ts';
+import { COMPANIES_FILE, DEFAULT_AGENT, SecFeeds, serveSec } from '../../secFeeds.ts';
 import { companiesFeed, companyFeed } from './secFeeds.ts';
 
 const FIXTURE = JSON.parse(readFileSync(join(import.meta.dirname, '../../../../fixtures/fundamentals/companies.json'), 'utf8')) as {
   directory: unknown;
-  companies: { document: { cik: number }; rows: unknown[] }[];
+  companies: { document: { cik: number }; earlier?: unknown; rows: unknown[] }[];
 };
 const cikOf = (i: number) => String(FIXTURE.companies[i]?.document.cik).padStart(10, '0');
 const LNTN = cikOf(0);
 const NOW = Date.parse('2026-12-16T12:00:00Z');
 
-/** Stands in for the internet: an answer, or a status, by the end of the address. */
-function net(answers: Record<string, unknown>, agent?: string) {
+const OWN_AGENT = 'Test research test@example.com';
+
+/** Stands in for the internet: an answer, or a status, by the end of the address. The list that the app brings along is the fixture's. */
+function net(answers: Record<string, unknown>, agent?: string, copies: string[] = []) {
   const asked: { url: string; agent: string | null; at: number }[] = [];
   const clock = { now: NOW };
   const feeds = new SecFeeds(
@@ -33,6 +35,7 @@ function net(answers: Record<string, unknown>, agent?: string) {
     async (ms) => {
       clock.now += ms;
     },
+    async () => copies.shift() ?? JSON.stringify({ as_of: '2026-12-01', ...(FIXTURE.directory as object) }),
   );
   return { feeds, asked, clock, answers };
 }
@@ -41,16 +44,44 @@ const COMPANIES = 'company_tickers_exchange.json';
 const document = (i: number) => ({ [`CIK${cikOf(i)}.json`]: FIXTURE.companies[i]?.document });
 
 describe('the server asking the SEC', () => {
-  it('reads the list and a company’s document, and says what it is', async () => {
-    const { feeds, asked } = net({ [COMPANIES]: FIXTURE.directory, ...document(0) });
-    expect(await feeds.get('companies')).toMatchObject({ at: NOW, error: null, value: [{ symbol: 'LNTN', cik: LNTN }, { symbol: 'KTCR' }, { symbol: 'KTCR-B' }, { symbol: 'NRDV' }] });
+  it('reads a company’s document, and says what it is', async () => {
+    const { feeds, asked } = net(document(0));
     const answer = await feeds.get(LNTN);
     expect((answer.value as SecCompanyFacts).rows).toHaveLength(FIXTURE.companies[0]?.rows.length ?? -1);
-    expect(asked.map((a) => a.url)).toEqual(['https://www.sec.gov/files/company_tickers_exchange.json', `https://data.sec.gov/api/xbrl/companyfacts/CIK${LNTN}.json`]);
-    expect(asked.every((a) => a.agent === DEFAULT_AGENT)).toBe(true);
-    const own = net({ [COMPANIES]: FIXTURE.directory }, 'Test research test@example.com');
-    await own.feeds.get('companies');
-    expect(own.asked[0]?.agent).toBe('Test research test@example.com');
+    expect(asked).toEqual([{ url: `https://data.sec.gov/api/xbrl/companyfacts/CIK${LNTN}.json`, agent: DEFAULT_AGENT, at: NOW }]);
+  });
+
+  it('brings the list of companies along, and asks for today’s in the name its owner gave', async () => {
+    const value = [{ symbol: 'LNTN', cik: LNTN }, { symbol: 'KTCR' }, { symbol: 'KTCR-B' }, { symbol: 'NRDV' }, { symbol: 'QBAY' }];
+    const { feeds, asked } = net({ [COMPANIES]: FIXTURE.directory });
+    expect(await feeds.get('companies')).toMatchObject({ at: Date.parse('2026-12-01'), error: null, value });
+    expect(asked).toHaveLength(0);
+    const own = net({ [COMPANIES]: FIXTURE.directory }, OWN_AGENT);
+    expect(await own.feeds.get('companies')).toMatchObject({ at: NOW, error: null, value });
+    expect(own.asked).toEqual([{ url: 'https://www.sec.gov/files/company_tickers_exchange.json', agent: OWN_AGENT, at: NOW }]);
+  });
+
+  it('falls back to the list it brought, and still asks for figures, where only the list is refused', async () => {
+    const { feeds, asked } = net({ [COMPANIES]: 403, ...document(0) }, OWN_AGENT);
+    expect(await feeds.get('companies')).toMatchObject({ at: Date.parse('2026-12-01'), error: 'SEC EDGAR takes no more requests from this address for some minutes', value: [{ symbol: 'LNTN' }, {}, {}, {}, {}] });
+    expect(await feeds.get(LNTN)).toMatchObject({ error: null });
+    await feeds.get('companies');
+    expect(asked).toHaveLength(2);
+  });
+
+  it('says so when the list it brought cannot be read, and reads it again', async () => {
+    const { feeds } = net({}, undefined, ['{"as_of":']);
+    expect(await feeds.get('companies')).toEqual({ at: null, value: null, error: 'SEC EDGAR list of companies could not be read' });
+    expect(await feeds.get('companies')).toMatchObject({ error: null });
+  });
+
+  it('puts a company under a new number together with its earlier reports', async () => {
+    const quarry = FIXTURE.companies[3];
+    const { feeds, asked } = net({ 'CIK0002115436.json': quarry?.document, 'CIK0000034088.json': quarry?.earlier });
+    expect((await feeds.get('0002115436')).value).toMatchObject({ rows: { length: quarry?.rows.length } });
+    expect(asked).toHaveLength(2);
+    const alone = net({ 'CIK0002115436.json': quarry?.document, 'CIK0000034088.json': 404 });
+    expect((await alone.feeds.get('0002115436')).error).toBeNull();
   });
 
   it('asks one thing after another, never more than ten a second, and nothing twice at once', async () => {
@@ -82,8 +113,8 @@ describe('the server asking the SEC', () => {
     await feeds.get('0000884394');
     expect(asked).toHaveLength(1);
     expect(await net({}).feeds.get(LNTN)).toEqual({ at: null, value: null, error: 'SEC EDGAR could not be reached' });
-    expect((await net({ [COMPANIES]: 404 }).feeds.get('companies')).error).toBe('SEC EDGAR answered with an error (404)');
-    expect((await net({ [COMPANIES]: '<html>not today</html>' }).feeds.get('companies')).error).toBe('SEC EDGAR sent something other than expected');
+    expect((await net({ [COMPANIES]: 404 }, OWN_AGENT).feeds.get('companies')).error).toBe('SEC EDGAR answered with an error (404)');
+    expect((await net({ [COMPANIES]: '<html>not today</html>' }, OWN_AGENT).feeds.get('companies')).error).toBe('SEC EDGAR sent something other than expected');
   });
 
   it('leaves the SEC alone for ten minutes once it refuses, and hands on what it had', async () => {
@@ -102,26 +133,33 @@ describe('the server asking the SEC', () => {
   });
 
   it('stays on the SEC’s own sites', async () => {
-    const { feeds, asked } = net({ [COMPANIES]: new Response(null, { status: 302, headers: { Location: 'http://127.0.0.1:8710/v1/me' } }) });
+    const { feeds, asked } = net({ [COMPANIES]: new Response(null, { status: 302, headers: { Location: 'http://127.0.0.1:8710/v1/me' } }) }, OWN_AGENT);
     expect((await feeds.get('companies')).error).toBe('SEC EDGAR pointed to another address');
     expect(asked).toHaveLength(1);
   });
 
   it('answers only its own addresses', async () => {
-    const { feeds, asked } = net({ [COMPANIES]: FIXTURE.directory, ...document(0) });
+    const { feeds, asked } = net(document(0));
     const serve = serveSec(feeds);
     const ask = (url: string, method = 'GET') =>
       new Promise<string>((resolve) => {
         const res = { setHeader: () => undefined, end: (body: string) => resolve(body) } as unknown as ServerResponse;
         serve({ url, method } as IncomingMessage, res, () => resolve('next'));
       });
-    expect(companiesFeed().parse(await ask(companiesFeed().url.replace('/feeds', ''))).value).toHaveLength(4);
+    expect(companiesFeed().parse(await ask(companiesFeed().url.replace('/feeds', ''))).value).toHaveLength(5);
     expect(companyFeed(LNTN).parse(await ask(companyFeed(LNTN, NOW).url.replace('/feeds', ''))).value?.name).toBe('LANTERN HARBOR CORP');
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(1);
     for (const url of ['/sec/company/320193.json', '/sec/company/../../x.json', '/sec/company/0000320193.json?url=x', '/sec/other.json', '/calendar/bls.json', '/sec/companies.json/']) expect(await ask(url), url).toBe('next');
     expect(await ask('/sec/companies.json', 'POST')).toBe('next');
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(1);
   });
+});
+
+it('the list in the repository can be read, the largest companies first', () => {
+  const list = parseSecCompanies(JSON.parse(readFileSync(COMPANIES_FILE, 'utf8')));
+  expect(list.length).toBeGreaterThan(8_000);
+  expect(list.slice(0, 50).map((c) => c.symbol)).toEqual(expect.arrayContaining(['AAPL', 'MSFT', 'BRK-B']));
+  expect(list.find((c) => c.symbol === 'AAPL')).toEqual({ symbol: 'AAPL', cik: '0000320193', name: 'Apple Inc.', exchange: 'Nasdaq' });
 });
 
 it('the page says when no server of the app answers', () => {

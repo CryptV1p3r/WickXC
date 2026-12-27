@@ -230,6 +230,28 @@ def test_cli_loads_downloaded_payloads(tmp_path: Path, capsys: pytest.CaptureFix
     assert "at least one ticker" in capsys.readouterr().err
 
 
+def test_a_company_with_a_new_number_keeps_its_older_reports(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from quantterminal import market, sec
+
+    fixture = Path(__file__).resolve().parents[3] / "fixtures" / "fundamentals" / "companies.json"
+    company = next(c for c in json.loads(fixture.read_text())["companies"] if "earlier" in c)
+    documents = {int(d["cik"]): d for d in (company["document"], company["earlier"])}
+    asked: list[int] = []
+
+    def answer(cik: str) -> dict[str, Any]:
+        asked.append(int(cik))
+        document: dict[str, Any] = documents[int(cik)]
+        return document
+
+    monkeypatch.setattr(market, "fetch_sec_companyfacts", answer)
+    monkeypatch.setitem(sec.SEC_PREDECESSORS, "0009990004", "0009990005")
+    rows = market.fetch_sec_fundamentals("9990004", company["symbol"])
+    assert sorted(asked) == [9990004, 9990005]
+    assert [r["value"] for r in rows] == [row[3] for row in company["rows"]]
+
+
 def test_sec_requests_need_an_identifying_user_agent(monkeypatch: pytest.MonkeyPatch) -> None:
     from quantterminal import market
 

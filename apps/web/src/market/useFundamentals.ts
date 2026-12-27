@@ -171,7 +171,8 @@ export function useFundamentals(store: MarketStore | null, version: number, onWr
     loading: waiting || (symbol !== null && own === null) || reports?.loading === true || (live && cik !== null && reports?.value === null && reports.error === null),
     sources: live
       ? [
-          { name: 'Company reports, SEC EDGAR', at: reports?.value?.at ?? null, error: reports?.error ?? reports?.value?.error ?? directory.error },
+          { name: 'Company reports, SEC EDGAR', at: reports?.value?.at ?? null, error: reports?.error ?? reports?.value?.error ?? (cik === null ? directory.error : null) },
+          { name: 'List of companies, SEC', at: directory.value?.at ?? null, error: directory.error ?? directory.value?.error ?? null },
           { name: 'Closing prices, iShares', at: prices.at, error: prices.error },
         ]
       : [],
