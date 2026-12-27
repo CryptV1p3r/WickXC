@@ -3,6 +3,7 @@ name = "quantterminal-core"
 version = "0.1.0"
 description = "WickXC Rust core for Python: indicators, backtests, the six graduation checks, order flow, sessions, the screener, the chart-to-backtest pipeline, smart alerts and portfolio risk on Arrow arrays"
 requires-python = ">=3.12"
+license = "PolyForm-Noncommercial-1.0.0"
 dependencies = ["pyarrow>=18"]
 
 [build-system]

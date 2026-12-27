@@ -10,7 +10,7 @@ Traditional cloud charting platforms, most notably TradingView, dominate retail 
 * **Paywalled Order Flow & Siloed Tools:** Microstructure data—bid/ask footprint charts, Cumulative Volume Delta (CVD), Depth of Market (DOM) ladders, and tick-level volume profiles—are locked behind tiered monthly paywalls, while remaining crippled by client-side browser aggregation throttles.  
 * **Accountability-Free Social Ecosystems:** Social trading feeds are saturated with unverified hindsight calls, edited charts, and deleted losing trade posts, devoid of cryptographic verification or link-backs to actual executions and verified track records.
 
-**WickXC** solves these structural failures. It is an open-source, local-first, offline-capable, execution-native, AI-orchestrated trading workstation and quantitative research operating system. WickXC achieves complete 1:1 functional parity with TradingView's charting UX (up to 16 synchronized charts, 59+ built-in technical indicators, drawing suites, tick-level bar replay, alert webhooks, market heatmaps, seasonals, company financials, and macro economic calendars) while augmenting the trader with an institutional quant validation suite and 15 structural differentiators engineered for the modern quantitative and multi-asset landscape.
+**WickXC** solves these structural failures. It is a source-available, local-first, offline-capable, execution-native, AI-orchestrated trading workstation and quantitative research operating system. WickXC achieves complete 1:1 functional parity with TradingView's charting UX (up to 16 synchronized charts, 59+ built-in technical indicators, drawing suites, tick-level bar replay, alert webhooks, market heatmaps, seasonals, company financials, and macro economic calendars) while augmenting the trader with an institutional quant validation suite and 15 structural differentiators engineered for the modern quantitative and multi-asset landscape.
 
 ---
 
@@ -389,7 +389,7 @@ An autonomous, multi-step agent pipeline running through Claude Code and local t
 The following block contains the complete, autonomous master prompt. Copy and paste it directly into an empty directory within your Claude Code terminal.
 
 ```
-You are the Lead Quantitative Architect and Principal Systems Engineer for **WickXC**—an open-source, local-first, execution-native trading workstation and quantitative operating system designed to surpass TradingView.
+You are the Lead Quantitative Architect and Principal Systems Engineer for **WickXC**—a source-available, local-first, execution-native trading workstation and quantitative operating system designed to surpass TradingView.
 
 Your objective is to scaffold, implement, compile, and verify the complete production codebase for WickXC within this monorepo.
 

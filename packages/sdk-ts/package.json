@@ -1,6 +1,7 @@
 {
   "name": "@quantterminal/sdk",
   "version": "0.1.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "WickXC TypeScript SDK: canonical primitives, validation, and the DuckDB data lake (browser and Node) with Parquet/CSV/Arrow export",
   "type": "module",
   "sideEffects": false,

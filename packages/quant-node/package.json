@@ -1,6 +1,7 @@
 {
   "name": "@quantterminal/quant-node",
   "version": "0.1.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "WickXC Rust core as a native Node.js addon (napi-rs): the same indicators, volume profile, CVD and validation as the browser build",
   "type": "module",
   "sideEffects": false,

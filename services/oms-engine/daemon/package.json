@@ -1,6 +1,7 @@
 {
   "name": "@quantterminal/oms-daemon",
   "version": "0.1.0",
+  "license": "AGPL-3.0-only",
   "private": true,
   "description": "WickXC execution daemon: dYdX v4 trading with permissioned keys, served to the OMS over local JSON-RPC",
   "type": "module",

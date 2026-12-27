@@ -4,6 +4,7 @@ description = "Helpers for WickXC marketplace modules: allocation, columns, inte
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 libm = "0.2"
