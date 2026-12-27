@@ -88,7 +88,7 @@ pub fn adosc(
 
 /// Money Flow Index: `100 positive / (positive + negative)` typical-price money flow over
 /// `period` bars (a bar's flow is positive when its typical price rose, negative when it
-/// fell); `0` without flow. Warm-up `period`. *TA-Lib `MFI`.*
+/// fell), kept within 0 and 100; `0` without flow. Warm-up `period`. *TA-Lib `MFI`.*
 pub fn mfi(
     high: &[f64],
     low: &[f64],
@@ -122,10 +122,12 @@ pub fn mfi(
     for t in period..len {
         let p: f64 = pos[t + 1 - period..=t].iter().sum();
         let n: f64 = neg[t + 1 - period..=t].iter().sum();
-        out[t] = if p + n == 0.0 {
+        // Below zero, where spreads and once crude oil trade, the flows are negative.
+        let total = p + n;
+        out[t] = if total <= 0.0 {
             0.0
         } else {
-            100.0 * (p / (p + n))
+            100.0 * (p.clamp(0.0, total) / total)
         };
     }
     Ok(out)

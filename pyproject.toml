@@ -15,6 +15,9 @@ dev = [
     "ruff>=0.9",
     "hypothesis>=6.170",
     "http-ece>=1.2.2,<2",
+    # Runs beside the indicator engine in packages/sdk-python/tests/test_talib_sweep.py.
+    "TA-Lib==0.8.4",
+    "numpy>=2.3",
 ]
 
 [tool.ruff]

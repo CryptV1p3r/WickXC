@@ -1,6 +1,6 @@
 # WickXC: project memory
 
-Open-source, local-first, offline-capable, execution-native quantitative trading workstation and
+Source-available, local-first, offline-capable, execution-native quantitative trading workstation and
 research OS, built to surpass TradingView. Full product spec: `docs/SPEC.md`.
 
 The app was called QuantTerminal Pro until 2026-12-27. What a person reads says WickXC. What programs and saved data
@@ -195,6 +195,10 @@ A new lesson goes into the file of its folder. Only what holds for the whole rep
   repository. Made-up values in tests say `test`, `example` or `0123456789`; a published example key goes into its `PUBLIC` list by hash.
   Its own tests put their keys together when they run: written out, GitHub's push protection would refuse them. `.gitignore` and
   `SECRET_FILES` name the same files (tested), so give a new kind of key file to both.
+* License: PolyForm Noncommercial 1.0.0 (`LICENSE.md`, what it means here is in README "License"), so never call WickXC open source. Two parts differ:
+  `crates/creator-modules` is MIT, so that creators own their modules, and `services/oms-engine/daemon` is AGPL-3.0-only, because dYdX's client
+  package names that license; the daemon takes nothing but types from the rest. Every manifest names its license. Code or data taken from elsewhere
+  keeps its author's name and needs a license that fits noncommercial terms: MIT, BSD, Apache or MPL files, and no GPL or AGPL outside the daemon.
 * `uv sync` must run after creating a new package dir or the editable install misses it.
 * `wasm-bindgen` CLI must equal the `wasm-bindgen` crate version in `Cargo.lock`
   (`cargo install wasm-bindgen-cli --version <v> --locked`); `build-wasm.sh` checks it. Run

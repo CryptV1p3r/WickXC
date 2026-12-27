@@ -19,8 +19,11 @@ paths:
 * The 73 TA-Lib-family indicators (11 of them candlestick patterns, `cdl_*`, returning `+100`/`-100`/`0`, pinned on `candles.json`) reproduce **TA-Lib 0.8.4** exactly, quirks included: EMA and
   Wilder averages seed with the SMA of the first `n` values; MACD seeds its fast EMA on the slow
   EMA's first bar (APO/PPO do not); ADOSC seeds both EMAs with the first A/D value; ATR/RSI/ADX
-  start one bar later than Pine (first true range needs a previous close). `tests/indicators_talib.rs` compares each with
-  the `ta-lib` crate itself (a dev-dependency, by TA-Lib's maintainer) at periods 2 to 40 and on random, micro-priced and flat series.
+  start one bar later than Pine (first true range needs a previous close). `packages/sdk-python/tests/test_talib_sweep.py` runs TA-Lib's
+  Python package beside each at periods 2 to 40, on five markets (one at a fraction of a cent, one below zero, one that stands still) and on short pieces.
+  `beta` and `correl` are not in the catalog: only the fixtures check them.
+* A running sum keeps rounding of either sign after its window has emptied, so a still window has to be counted, not read from the sum (`kama`),
+  and a ratio of such sums has to be held in its range.
 * Never compare averages of prices with `==`, `<` or `>`: two sums of the same prices differ in the last bit, which made MFI and
   Klinger count a still price as a move on 5 to 7 % of 1m candles. `kernels::same` is TA-Lib's band (`1e-14` of the values). Without
   any movement RSI and IMI are the neutral 50, in the screener's SQL and in `ta.rsi` too.
@@ -38,6 +41,6 @@ paths:
   `scripts/reference/indicator_fixtures.py` (TA-Lib call, or a naive formula in the
   definitional section), regenerate with `uv run scripts/reference/indicator_fixtures.py`, then
   `cargo test -p quant-core --test indicators`. The tests fail if a catalog id has no reference
-  case, and `verify.sh` fails if the committed fixtures differ from a fresh regeneration. A TA-Lib-family id also needs its
-  TA-Lib call in `tests/indicators_talib.rs`, which fails without one. Then give it a look in
+  case, and `verify.sh` fails if the committed fixtures differ from a fresh regeneration. `test_talib_sweep.py` takes up a
+  TA-Lib-family id by itself where it is TA-Lib's name; another name, parameter or output goes into the tables on top of that file. Then give it a look in
   `apps/web/src/indicators/looks.ts` (short name, colours, levels); without one it is a plain line per output.

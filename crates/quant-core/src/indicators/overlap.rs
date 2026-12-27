@@ -68,8 +68,8 @@ pub fn trima(input: &[f64], period: usize) -> Result<Vec<f64>> {
 }
 
 /// Kaufman adaptive moving average with fast/slow constants 2 and 30. The efficiency ratio
-/// is `|x[t] - x[t-n]| / sum |x[i] - x[i-1]|` over `n` changes; the first value starts from
-/// the previous close. Warm-up `period`. *TA-Lib `KAMA`.*
+/// is `|x[t] - x[t-n]| / sum |x[i] - x[i-1]|` over `n` changes, and 1 when none of them moved;
+/// the first value starts from the previous close. Warm-up `period`. *TA-Lib `KAMA`.*
 pub fn kama(input: &[f64], period: usize) -> Result<Vec<f64>> {
     check_period("period", period, 2)?;
     let len = check_inputs(&[("input", input)])?;
@@ -81,25 +81,31 @@ pub fn kama(input: &[f64], period: usize) -> Result<Vec<f64>> {
     }
     let slow = 2.0 / 31.0;
     let diff = 2.0 / 3.0 - slow;
-    let smoothing = |period_roc: f64, sum_roc: f64| {
-        let er = if sum_roc <= period_roc || sum_roc == 0.0 {
+    // Adding and taking away the same changes leaves rounding in the sum, of either sign. Where
+    // the whole window stood still it would pass for a move, so the still bars are counted too,
+    // and it must not lift the ratio past 1.
+    let smoothing = |period_roc: f64, sum_roc: f64, still: usize| {
+        let er = if still >= n || sum_roc <= 0.0 {
             1.0
         } else {
-            (period_roc / sum_roc).abs()
+            (period_roc / sum_roc).abs().min(1.0)
         };
         let sc = er * diff + slow;
         sc * sc
     };
-    let mut sum_roc: f64 = (0..n).map(|i| (x[i] - x[i + 1]).abs()).sum();
+    let mut sum_roc = 0.0;
+    let mut still = 0;
     let mut prev = x[n - 1];
-    let sc = smoothing(x[n] - x[0], sum_roc);
-    prev = (x[n] - prev) * sc + prev;
-    out[n] = prev;
-    for t in n + 1..len {
-        sum_roc -= (x[t - n - 1] - x[t - n]).abs();
+    for t in 1..len {
         sum_roc += (x[t] - x[t - 1]).abs();
-        let sc = smoothing(x[t] - x[t - n], sum_roc);
-        prev = (x[t] - prev) * sc + prev;
+        still = if x[t] == x[t - 1] { still + 1 } else { 0 };
+        if t < n {
+            continue;
+        }
+        if t > n {
+            sum_roc -= (x[t - n] - x[t - n - 1]).abs();
+        }
+        prev = (x[t] - prev) * smoothing(x[t] - x[t - n], sum_roc, still) + prev;
         out[t] = prev;
     }
     Ok(out)

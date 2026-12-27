@@ -1,6 +1,6 @@
 # WickXC
 
-Open-source, local-first, offline-capable, execution-native quantitative trading workstation and
+Source-available, local-first, offline-capable, execution-native quantitative trading workstation and
 research operating system. See [`docs/SPEC.md`](docs/SPEC.md) for the product spec and
 [`CLAUDE.md`](CLAUDE.md) for architecture, conventions and what is still open.
 
@@ -276,3 +276,24 @@ its token in `QT_OMS_TOKEN` or a mode-600 file named by `QT_OMS_TOKEN_FILE`; pap
 unless started with `--allow-live`). `/chart-to-backtest fetch BTC 1h data -> find bullish
 engulfing -> build a strategy with $1,000 capital -> backtest` runs the whole pipeline and
 leaves a verifiable run directory.
+
+## License
+
+The source code is public, and you may use, change and share it for any noncommercial purpose, under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md). Any other use needs permission from CryptV1p3r. WickXC comes without
+any warranty.
+
+- **Your own trading.** You may trade your own money with WickXC, and keep the profit. Trading for a company, for clients or
+  with other people's money is commercial.
+- **Your own work.** WickXC claims nothing in the strategies, scripts, marketplace modules, charts and files that you make with
+  it, also where the app writes code for you, such as `strategy.py`.
+- **Marketplace modules.** The helpers and samples in [`crates/creator-modules`](crates/creator-modules) are under the
+  [MIT license](crates/creator-modules/LICENSE), so your module is yours to share or sell.
+- **dYdX.** The daemon in [`services/oms-engine/daemon`](services/oms-engine/daemon) is a program of its own under the
+  [GNU Affero General Public License, version 3](services/oms-engine/daemon/LICENSE), because dYdX's client package names that
+  license. You may combine the daemon with dYdX's packages, which have terms of their own.
+- **Name and logo.** No license here gives a right to use the name WickXC or its logo for a product of your own.
+- **Other people's work.** The packages that WickXC uses keep their licenses. Those of the coin icons and flags are in
+  [`icons.txt`](apps/web/public/licenses/icons.txt).
+
+With a pull request you put your change under the license of the files it changes.

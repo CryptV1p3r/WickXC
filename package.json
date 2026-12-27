@@ -1,6 +1,7 @@
 {
   "name": "quantterminal-pro",
   "version": "0.1.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "private": true,
   "description": "Local-first, execution-native quantitative trading workstation",
   "type": "module",

@@ -5,6 +5,7 @@ description = "WickXC desktop shell (Tauri v2) over the offline web workstation"
 edition = "2024"
 rust-version = "1.88"
 publish = false
+license = "PolyForm-Noncommercial-1.0.0"
 
 # Its own workspace: Tauri needs the system WebView libraries, which the core crates do not.
 [workspace]

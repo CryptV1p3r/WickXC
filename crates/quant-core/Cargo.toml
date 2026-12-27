@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 repository.workspace = true
 
 [lib]
@@ -36,7 +37,6 @@ parquet = { version = "60", optional = true, default-features = false, features 
 wasm-bindgen = { version = "0.2", optional = true }
 
 [dev-dependencies]
-ta-lib = "=0.8.4"
 tempfile = "3"
 wat = "1"
 
