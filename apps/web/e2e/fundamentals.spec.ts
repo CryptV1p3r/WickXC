@@ -175,7 +175,10 @@ test.describe('on a phone', () => {
     const before = await name.boundingBox();
     const cell = cells(page, 'revenue').first();
     const from = await cell.boundingBox();
+    // The table rolls on after the swipe, and a tap in that time only stops it, as on every phone.
+    const still = page.getByTestId('fundamentals-scroll').evaluate((box) => new Promise<void>((done) => box.addEventListener('scrollend', () => done(), { once: true })));
     await (await fingersOn(page)).drag([330, 500], [130, 500]);
+    await still;
     await expect.poll(async () => (await cell.boundingBox())?.x).toBeLessThan((from?.x ?? 0) - 100);
     expect((await name.boundingBox())?.x).toBe(before?.x);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/phone-fundamentals.png` });
