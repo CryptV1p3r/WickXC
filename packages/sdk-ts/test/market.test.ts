@@ -105,6 +105,12 @@ ism,${Date.UTC(2026, 11, 1, 15)},US,ISM manufacturing,2,48.2,48.5,48.7,index,man
     ]);
     expect(rows[0]?.filed).toBe('2024-05-03');
     expect(rows[0]?.fiscal_year).toBe(2024);
+    // Rows go by what identifies them, and only those of the named company.
+    await store.removeFundamentals('MSFT', rows);
+    await store.removeFundamentals('AAPL', []);
+    expect(await store.fundamentals('AAPL')).toHaveLength(3);
+    await store.removeFundamentals('AAPL', rows.filter((r) => r.fiscal_period === 'Q' || r.metric === 'eps_diluted'));
+    expect((await store.fundamentals('AAPL')).map((r) => [r.metric, r.fiscal_period])).toEqual([['revenue', 'FY']]);
   });
 
   it('rejects files that miss columns, repeat keys or break the table rules', async () => {

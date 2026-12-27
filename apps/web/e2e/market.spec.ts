@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { SCREENSHOT_DIR, swingDaily } from './fixtures.ts';
+import { installSec } from './sec.ts';
 
 async function load(page: Page, rows: unknown[], name: string) {
   await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rows)) });
@@ -63,7 +64,8 @@ SWING,0000000042,revenue,2024,Q,2024-12-31,2500000000,USD,10-K,2025-02-18,sec
 SWING,0000000042,shares_outstanding,2025,FY,2025-02-10,500000000,shares,10-K,2025-02-18,sec
 `;
 
-test('company fundamentals: statements, ratios and valuation at the chart price', async ({ page }) => {
+test('company fundamentals from a file: statements, ratios and valuation at the chart price', async ({ page }) => {
+  await installSec(page);
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/');
   const rows = swingDaily(1500);
@@ -71,8 +73,10 @@ test('company fundamentals: statements, ratios and valuation at the chart price'
   await page.getByTestId('panel-fundamentals').click();
   await importCsv(page, 'fundamentals-import', 'SWING_fundamentals.csv', FUNDAMENTALS);
   await expect(page.getByTestId('fundamentals-import-note')).toHaveText('Imported 16 fundamentals rows from SWING_fundamentals.csv');
-  await expect(page.getByTestId('fundamentals-symbol')).toHaveValue('SWING');
-  await expect(page.getByTestId('fundamentals-period')).toHaveText(['FY2024', 'FY2023']);
+  // The chart shows the imported company, so the tab does.
+  await expect(page.getByTestId('fundamentals-panel')).toHaveAttribute('data-symbol', 'SWING');
+  await expect(page.getByTestId('fundamentals-company')).toContainText('from a file');
+  await expect(page.getByTestId('fundamentals-column')).toHaveText(['FY2024Dec 2024', 'FY2023Dec 2023']);
   await expect(page.locator('[data-metric="revenue"] td')).toHaveText(['9.4B', '8.2B']);
   await expect(page.locator('[data-metric="free_cash_flow"] td').first()).toHaveText('1.5B');
   await expect(page.locator('[data-metric="net_margin"] td').first()).toHaveText('16.0%');
@@ -81,9 +85,8 @@ test('company fundamentals: statements, ratios and valuation at the chart price'
   await expect(page.getByTestId('fundamentals-pe')).toHaveText((close / 3.0).toFixed(1));
   await expect(page.getByTestId('fundamentals-market-cap')).toHaveText(`${((close * 5e8) / 1e9).toFixed(1)}B`);
   await page.getByTestId('fundamentals-period-Q').click();
-  await expect(page.getByTestId('fundamentals-period')).toHaveCount(4);
+  await expect(page.getByTestId('fundamentals-column')).toHaveText(['Dec 2024', 'Sep 2024', 'Jun 2024', 'Mar 2024']);
   await page.getByTestId('fundamentals-period-FY').click();
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/fundamentals.png` });
 
   // Bad files are refused with the reason, and nothing is written.
   await importCsv(page, 'fundamentals-import', 'bad.csv', 'symbol,metric\nX,revenue\n');

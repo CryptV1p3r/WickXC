@@ -7,7 +7,7 @@
 # Gates: no keys, tokens or passwords in any file (scripts/check_secrets.py),
 # rustfmt, clippy (-D warnings), cargo check --release, cargo test, wasm32 build check,
 # sample marketplace modules (fmt, clippy, byte-identical rebuild), indicator, quant-check,
-# order flow, risk and social reference fixtures reproducible from TA-Lib / NumPy / SciPy /
+# order flow, risk, social and fundamentals reference fixtures reproducible from TA-Lib / NumPy / SciPy /
 # plain Python, ruff, mypy --strict, pytest (incl. the
 # PyO3 indicator engine against the references, Rust<->DuckDB Parquet and TypeScript<->Python
 # interchange round trips), wasm-bindgen build, napi-rs addon build, tsc --noEmit, vitest (incl.
@@ -72,8 +72,9 @@ uv run --quiet scripts/reference/orderflow_fixtures.py
 uv run --quiet scripts/reference/risk_fixtures.py
 uv run --quiet scripts/reference/social_fixtures.py
 uv run --quiet scripts/reference/live_fixtures.py
+uv run --quiet scripts/reference/fundamentals_fixtures.py
 git diff --exit-code -- fixtures/indicators fixtures/quant fixtures/orderflow fixtures/risk \
-  fixtures/social fixtures/marketplace fixtures/live
+  fixtures/social fixtures/marketplace fixtures/live fixtures/fundamentals
 test -z "$(git ls-files --others --exclude-standard fixtures)"
 
 step "Python: sync"

@@ -1,0 +1,16 @@
+{
+  "description": "Companies that moved under a new holding company, or to another country, and file under a new number (CIK) with the SEC since, with the number their earlier reports are under. The reader puts the two together: reports under the old number count up to the first one under the new. Each pair was checked against the SEC's documents: at least 95 % of the figures that both give are the same. Both SDKs carry this table; their tests compare it with this file.",
+  "predecessors": {
+    "0001958086": "0001000229",
+    "0001984060": "0001910950",
+    "0001993004": "0000073088",
+    "0001996862": "0001144519",
+    "0002011641": "0001832433",
+    "0002013745": "0001340122",
+    "0002024218": "0001549922",
+    "0002081043": "0001840904",
+    "0002115436": "0000034088",
+    "0002119322": "0001438231",
+    "0002152623": "0001593538"
+  }
+}

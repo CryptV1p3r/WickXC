@@ -41,7 +41,15 @@ export interface WeekRow {
   previous: string;
 }
 
-export class SourceError extends Error {}
+export class SourceError extends Error {
+  constructor(
+    message: string,
+    /** The source's HTTP status, when that was the trouble. */
+    readonly status: number | null = null,
+  ) {
+    super(message);
+  }
+}
 
 const refuse = (what: string): never => {
   throw new SourceError(what);

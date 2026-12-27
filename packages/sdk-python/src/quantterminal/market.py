@@ -7,17 +7,18 @@ document plus a thin fetcher, so tests run on recorded payloads and users can lo
 downloaded themselves::
 
     from quantterminal import DataLake
-    from quantterminal.market import MarketData, fetch_sec_companyfacts, parse_sec_companyfacts
+    from quantterminal.market import MarketData, fetch_sec_fundamentals
 
     with DataLake("lake.duckdb") as lake:
         market = MarketData(lake)
-        facts = fetch_sec_companyfacts("0000320193")  # needs QT_SEC_USER_AGENT
-        market.upsert("fundamentals", parse_sec_companyfacts(facts, "AAPL"))
+        rows = fetch_sec_fundamentals("0000320193", "AAPL")  # needs QT_SEC_USER_AGENT
+        market.upsert("fundamentals", rows)
         market.export("fundamentals", "fundamentals.parquet")
 
 Sources:
 
-* **SEC EDGAR** ``companyfacts`` (XBRL facts of every 10-K and 10-Q) and ``company_tickers``.
+* **SEC EDGAR** ``companyfacts`` (every figure of a company's reports, read by
+  :mod:`quantterminal.sec`) and ``company_tickers``.
   The SEC asks for a User-Agent that identifies the caller: set ``QT_SEC_USER_AGENT``.
 * **FRED** release calendar and first-release values (ALFRED vintages); needs ``FRED_API_KEY``.
 * **iShares** IVV holdings CSV for S&P 500 constituents, sectors and weights.
@@ -42,6 +43,8 @@ from typing import TYPE_CHECKING, Any, Literal
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from .sec import SEC_METRICS, SEC_PREDECESSORS, parse_sec_companyfacts
+
 if TYPE_CHECKING:
     from .lake import DataLake
 
@@ -57,6 +60,7 @@ __all__ = [
     "fetch_fred_vintages",
     "fetch_ishares_holdings",
     "fetch_sec_companyfacts",
+    "fetch_sec_fundamentals",
     "fetch_sec_tickers",
     "first_releases",
     "ishares_holdings_date",
@@ -173,30 +177,6 @@ Row = dict[str, Any]
 
 # -- SEC EDGAR -------------------------------------------------------------------------------------
 
-SEC_METRICS: dict[str, tuple[tuple[str, str], ...]] = {
-    "revenue": (
-        ("us-gaap", "Revenues"),
-        ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"),
-        ("us-gaap", "SalesRevenueNet"),
-    ),
-    "gross_profit": (("us-gaap", "GrossProfit"),),
-    "operating_income": (("us-gaap", "OperatingIncomeLoss"),),
-    "net_income": (("us-gaap", "NetIncomeLoss"),),
-    "eps_diluted": (("us-gaap", "EarningsPerShareDiluted"),),
-    "total_assets": (("us-gaap", "Assets"),),
-    "total_liabilities": (("us-gaap", "Liabilities"),),
-    "equity": (("us-gaap", "StockholdersEquity"),),
-    "cash": (("us-gaap", "CashAndCashEquivalentsAtCarryingValue"),),
-    "long_term_debt": (("us-gaap", "LongTermDebtNoncurrent"), ("us-gaap", "LongTermDebt")),
-    "operating_cash_flow": (("us-gaap", "NetCashProvidedByUsedInOperatingActivities"),),
-    "capex": (("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"),),
-    "shares_outstanding": (("dei", "EntityCommonStockSharesOutstanding"),),
-}
-"""Canonical metric name -> XBRL concepts, first match per period wins."""
-
-_ANNUAL_DAYS = range(350, 381)
-_QUARTER_DAYS = range(80, 101)
-
 
 def _date(text: str) -> date:
     return date.fromisoformat(text)
@@ -208,62 +188,6 @@ def parse_sec_tickers(payload: Mapping[str, Any]) -> dict[str, str]:
     for entry in payload.values():
         out[str(entry["ticker"]).upper()] = f"{int(entry['cik_str']):010d}"
     return out
-
-
-def parse_sec_companyfacts(payload: Mapping[str, Any], symbol: str) -> list[Row]:
-    """Fundamentals rows from an EDGAR ``companyfacts`` document.
-
-    Keeps facts reported in 10-K (annual, ``FY``) and 10-Q (quarterly, ``Q``) filings: flows
-    whose duration is a year or a quarter, and balance-sheet instants. A period reported again
-    in a later filing keeps the latest filing's value (restatements win). ``fiscal_year`` is the
-    calendar year in which the period ends.
-    """
-    cik = f"{int(payload['cik']):010d}"
-    facts = payload.get("facts", {})
-    rows: dict[tuple[str, str, date], Row] = {}
-    for metric, concepts in SEC_METRICS.items():
-        claimed: set[tuple[str, date]] = set()
-        for taxonomy, concept in concepts:
-            units = facts.get(taxonomy, {}).get(concept, {}).get("units", {})
-            found: dict[tuple[str, date], Row] = {}
-            for unit, entries in units.items():
-                for fact in entries:
-                    form = str(fact.get("form", ""))
-                    if form not in ("10-K", "10-Q", "10-K/A", "10-Q/A"):
-                        continue
-                    end = _date(fact["end"])
-                    if "start" in fact:
-                        days = (end - _date(fact["start"])).days
-                        period = (
-                            "FY" if days in _ANNUAL_DAYS else "Q" if days in _QUARTER_DAYS else None
-                        )
-                    else:
-                        period = "FY" if form.startswith("10-K") else "Q"
-                    if period is None or (period, end) in claimed:
-                        continue
-                    filed = _date(fact["filed"]) if "filed" in fact else None
-                    previous = found.get((period, end))
-                    if previous is not None and (previous["filed"] or date.min) > (
-                        filed or date.min
-                    ):
-                        continue
-                    found[(period, end)] = {
-                        "symbol": symbol.upper(),
-                        "cik": cik,
-                        "metric": metric,
-                        "fiscal_year": end.year,
-                        "fiscal_period": period,
-                        "period_end": end,
-                        "value": float(fact["val"]),
-                        "unit": unit,
-                        "form": form,
-                        "filed": filed,
-                        "source": "sec-edgar",
-                    }
-            for (period, end), row in found.items():
-                claimed.add((period, end))
-                rows[(metric, period, end)] = row
-    return sorted(rows.values(), key=lambda r: (r["metric"], r["fiscal_period"], r["period_end"]))
 
 
 # -- FRED ------------------------------------------------------------------------------------------
@@ -472,6 +396,13 @@ def fetch_sec_companyfacts(cik: str) -> dict[str, Any]:
     url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{int(cik):010d}.json"
     payload: dict[str, Any] = json.loads(_get(url, _sec_headers()))
     return payload
+
+
+def fetch_sec_fundamentals(cik: str, symbol: str) -> list[Row]:
+    """The rows of a company, with the reports from before it got a new number at the SEC."""
+    before = SEC_PREDECESSORS.get(f"{int(cik):010d}")
+    earlier = None if before is None else fetch_sec_companyfacts(before)
+    return parse_sec_companyfacts(fetch_sec_companyfacts(cik), symbol, earlier)
 
 
 def _fred_key() -> str:

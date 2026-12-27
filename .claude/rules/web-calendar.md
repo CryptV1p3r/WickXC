@@ -2,6 +2,7 @@
 paths:
   - "apps/web/src/calendar/**"
   - "apps/web/calendarFeeds.ts"
+  - "apps/web/feedHttp.ts"
   - "apps/web/feedsPlugin.ts"
   - "apps/web/e2e/calendar.ts"
   - "apps/web/e2e/calendar.spec.ts"
@@ -20,7 +21,7 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
   holds these limits for all pages together, so never fetch a source beside `CalendarFeeds`.
 * `www.bls.gov` refuses programs (403 with a note on its policy), so its release dates are typed into `blsSchedule.ts` from the schedule
   it announces each autumn. The table ends in December 2027: add the next year then. Do not send a browser's User-Agent instead.
-* `CalendarFeeds` follows a redirect only within the same site and stops reading at 12 MB: an answer must not lead the server to the OMS or
+* `Http` (`feedHttp.ts`, shared with the SEC's figures) follows a redirect only within the same site and stops reading at 12 MB: an answer must not lead the server to the OMS or
   another address on the computer it runs on. Texts of a source reach the page as text, never as HTML.
 * BEA's API needs a key, its files do not. `NipaDataM.txt` is 37 MB, sorted by series code: `lastLines` finds a code by halving the file with
   range requests, and reads it again only when `Last-Modified` changes.

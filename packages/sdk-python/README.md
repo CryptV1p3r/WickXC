@@ -107,6 +107,16 @@ actual and previous values; set `FRED_API_KEY`), S&P 500 constituents and weight
 IVV holdings, and the crypto market from CoinGecko. `--from-file` loads a payload downloaded
 elsewhere; `--export` writes Parquet that the web workstation imports.
 
+Reports never state a fourth quarter, and cash flows only for the year so far, so those quarters
+are worked out from the reports around them and carry the source `sec-edgar-calculated`. Earnings
+per share and share counts are in today's shares after a split. A company that files under a new
+number keeps its older reports (`SEC_PREDECESSORS`). The web workstation reads the same figures by
+itself and gets the same rows (`fixtures/fundamentals`).
+
+What the SEC's data does not hold is left out: figures given for each class of shares only (Visa,
+Hershey), and capital expenditure under a concept of the company's own (some utilities). For some
+companies the data ends half a year or more before their newest report.
+
 ```bash
 quantterminal market lake.duckdb fundamentals AAPL MSFT --export fundamentals.parquet
 quantterminal market lake.duckdb sp500 --export sp500.parquet

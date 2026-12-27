@@ -3,6 +3,7 @@ import type { ServerResponse } from 'node:http';
 import type { Connect, Plugin, ViteDevServer } from 'vite';
 
 import { CalendarFeeds, serveCalendar } from './calendarFeeds.ts';
+import { SecFeeds, serveSec } from './secFeeds.ts';
 
 /**
  * Index funds whose holdings files the heatmaps read for members, sectors and sizes. iShares
@@ -96,13 +97,14 @@ const serve: Connect.NextHandleFunction = (req, res, next) => {
 /**
  * Hands the page what sites refuse to answer it themselves, and nothing else: the holdings files of
  * {@link FUNDS}, the newest under `/feeds/ishares/<id>.csv` and one of an earlier session under
- * `<id>-before.csv` (empty when none was seen), and the economic calendar's sources under
- * `/feeds/calendar/<feed>.json`.
+ * `<id>-before.csv` (empty when none was seen), the economic calendar's sources under
+ * `/feeds/calendar/<feed>.json`, and company figures from the SEC under `/feeds/sec/`.
  */
 export function feeds(): Plugin {
   const attach = ({ middlewares }: Pick<ViteDevServer, 'middlewares'>) => {
     middlewares.use('/feeds', serve);
     middlewares.use('/feeds', serveCalendar(new CalendarFeeds(fetch)));
+    middlewares.use('/feeds', serveSec(new SecFeeds(fetch, process.env.QT_SEC_USER_AGENT?.trim() || undefined)));
   };
   return { name: 'quantterminal-feeds', configureServer: attach, configurePreviewServer: attach };
 }

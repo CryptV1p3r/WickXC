@@ -7,6 +7,7 @@
 
 import type { Connect } from 'vite';
 
+import { Http, sendJson, type Fetch } from './feedHttp.ts';
 import { BLS_KNOWN_UNTIL, BLS_RELEASES } from './src/calendar/blsSchedule.ts';
 import {
   parseBea,
@@ -47,90 +48,12 @@ import {
   type ValueFeed,
 } from './src/calendar/sources.ts';
 
-const TIMEOUT_MS = 25_000;
-const MAX_BYTES = 12 * 1024 * 1024;
-const MAX_REDIRECTS = 3;
 const DAY = 86_400_000;
 /** Release dates handed to the page: those that can still get a figure, and the weeks ahead. */
 const DATES_FROM = -28 * DAY;
 const DATES_TO = 100 * DAY;
 
-export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
-
 const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-
-class Http {
-  constructor(
-    private readonly fetch: Fetch,
-    /** The source's name in what is said about it. */
-    private readonly name: string,
-    /** What was read of files that say when they last changed, by address. */
-    readonly files: Map<string, { modified: string; body: string }>,
-  ) {}
-
-  /** Goes where a source redirects only within its own site: an answer never sends this server elsewhere, least of all to the computer it runs on. */
-  async open(url: string, init: RequestInit = {}): Promise<Response> {
-    const signal = AbortSignal.timeout(TIMEOUT_MS);
-    let address = url;
-    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-      let response: Response;
-      try {
-        response = await this.fetch(address, { ...init, signal, redirect: 'manual' });
-      } catch (error) {
-        throw this.unreached(error);
-      }
-      if (response.status < 300 || response.status > 399) {
-        if (response.ok) return response;
-        await response.body?.cancel();
-        throw new SourceError(`${this.name} answered with an error (${response.status})`);
-      }
-      await response.body?.cancel();
-      const target = new URL(response.headers.get('location') ?? '', address);
-      if (target.origin !== new URL(url).origin || init.method === 'POST') throw new SourceError(`${this.name} pointed to another address`);
-      address = target.href;
-    }
-    throw new SourceError(`${this.name} redirected in a circle`);
-  }
-
-  async text(url: string, init?: RequestInit): Promise<string> {
-    return this.body(await this.open(url, init));
-  }
-
-  /** The answer's text, given up on as soon as it is longer than any source has reason to send. */
-  async body(response: Response): Promise<string> {
-    if (response.body === null) return '';
-    const decoder = new TextDecoder();
-    let [text, bytes] = ['', 0];
-    try {
-      for await (const chunk of response.body) {
-        bytes += chunk.byteLength;
-        // Leaving the loop cancels the rest.
-        if (bytes > MAX_BYTES) throw new SourceError(`${this.name} sent more than expected`);
-        text += decoder.decode(chunk, { stream: true });
-      }
-    } catch (error) {
-      throw error instanceof SourceError ? error : this.unreached(error);
-    }
-    return text + decoder.decode();
-  }
-
-  private unreached(error: unknown): SourceError {
-    return new SourceError(`${this.name} ${error instanceof Error && error.name === 'TimeoutError' ? 'did not answer in time' : 'could not be reached'}`);
-  }
-
-  post(url: string, payload: unknown): Promise<string> {
-    return this.text(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload) });
-  }
-
-  /** What `read` makes of the page, or its complaint with the source's name in front. */
-  read<T>(read: () => T): T {
-    try {
-      return read();
-    } catch (error) {
-      throw error instanceof SourceError ? new SourceError(`${this.name} ${error.message}`) : error;
-    }
-  }
-}
 
 // -- national accounts -----------------------------------------------------------------------------
 
@@ -379,11 +302,6 @@ export function serveCalendar(feeds: CalendarFeeds): Connect.NextHandleFunction 
       next();
       return;
     }
-    void feeds.get(id as CalendarFeedId, after === undefined ? null : Number(after)).then((answer) => {
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.end(JSON.stringify(answer));
-    });
+    void feeds.get(id as CalendarFeedId, after === undefined ? null : Number(after)).then((answer) => sendJson(res, answer));
   };
 }

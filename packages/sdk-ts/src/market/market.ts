@@ -364,6 +364,16 @@ export class MarketStore {
     return this.read('fundamentals', 'WHERE symbol = ?', [symbol], 'ORDER BY period_end, fiscal_period, metric');
   }
 
+  /** Takes figures of a company out: those a source no longer gives. */
+  async removeFundamentals(symbol: string, rows: readonly Pick<FundamentalRow, 'metric' | 'fiscal_period' | 'period_end'>[]): Promise<void> {
+    if (rows.length === 0) return;
+    const keys = rows.map((r) => `${r.metric}|${r.fiscal_period}|${r.period_end}`);
+    await this.engine.query(
+      `DELETE FROM fundamentals WHERE symbol = ? AND concat_ws('|', metric, fiscal_period, strftime(period_end, '%Y-%m-%d')) IN (${keys.map(() => '?').join(', ')})`,
+      [symbol, ...keys],
+    );
+  }
+
   /** Calendar events in time order. */
   async macroEvents(filter: MacroFilter = {}): Promise<MacroEvent[]> {
     const conditions: string[] = [];

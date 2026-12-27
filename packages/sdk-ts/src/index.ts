@@ -28,6 +28,7 @@ export * from './lake/series.ts';
 export * from './lake/lake.ts';
 export * from './market/market.ts';
 export * from './market/quotes.ts';
+export * from './market/sec.ts';
 export * from './orderflow/orderflow.ts';
 export * from './screener/screener.ts';
 export * from './sessions/sessions.ts';

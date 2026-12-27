@@ -8,6 +8,7 @@
     "dev": "pnpm run extensions && vite",
     "build": "pnpm run extensions && vite build",
     "preview": "vite preview",
+    "companies": "node --no-warnings --experimental-transform-types scripts/sec-companies.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.sw.json",
     "test": "vitest run",
     "e2e": "playwright test"

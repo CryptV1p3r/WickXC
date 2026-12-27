@@ -18,14 +18,14 @@ export interface Feed<T> {
   key: string;
   /** Older than this, it is fetched again. */
   ttlMs: number;
-  source: 'coingecko' | 'ishares' | 'calendar';
+  source: 'coingecko' | 'ishares' | 'calendar' | 'sec';
   url: string;
   /** Longer than usual, for an answer this app's server puts together from many requests. */
   timeoutMs?: number;
   parse: (body: string) => T;
 }
 
-const SOURCE_NAMES: Record<Feed<unknown>['source'], string> = { coingecko: 'CoinGecko', ishares: 'iShares', calendar: 'Economic calendar' };
+const SOURCE_NAMES: Record<Feed<unknown>['source'], string> = { coingecko: 'CoinGecko', ishares: 'iShares', calendar: 'Economic calendar', sec: 'SEC EDGAR' };
 
 const MINUTE = 60_000;
 export const QUOTES_TTL_MS = 5 * MINUTE;

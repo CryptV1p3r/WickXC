@@ -19,3 +19,5 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
   toggles, so after a reload use `openPanel`, never a bare click.
 * E2E: an init script (`page.addInitScript`) runs before `document.documentElement` exists; an error there skips the rest of it
   silently. Keep what it records on `window`.
+* E2E on a phone: a box goes on rolling after `drag`, and Chrome takes a tap in that time to stop it and sends no click. Wait for the
+  box's `scrollend` before the next tap (`fundamentals.spec.ts`).
