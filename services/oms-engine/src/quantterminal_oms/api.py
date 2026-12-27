@@ -568,7 +568,7 @@ def create_app(
             if manage_engine:
                 await engine.stop()
 
-    app = FastAPI(title="QuantTerminal OMS", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="WickXC OMS", version=__version__, lifespan=lifespan)
     app.state.resolve = resolve
     app.add_middleware(BodyLimit)
     app.add_middleware(KnownCaller, resolve=resolve)
@@ -1272,7 +1272,7 @@ def create_app(
         """Sends a test notification to every subscription."""
         return await notifier().send(
             {
-                "title": "QuantTerminal",
+                "title": "WickXC",
                 "body": "Push notifications from your OMS work.",
                 "tag": "quantterminal-test",
                 "data": {"type": "test"},

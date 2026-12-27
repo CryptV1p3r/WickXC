@@ -1,5 +1,5 @@
 /**
- * `@quantterminal/sdk`: canonical QuantTerminal Pro primitives for TypeScript.
+ * `@quantterminal/sdk`: canonical WickXC primitives for TypeScript.
  *
  * - Types: `NormalizedBar`, `NormalizedTick`, `BracketOrder`, `PortfolioPosition`, `VerifiedSignal`.
  * - `decode*` / `decode(kind, json)`: strict shape decoding of untrusted JSON.

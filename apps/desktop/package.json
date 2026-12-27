@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "QuantTerminal Pro desktop shell (Tauri v2)",
+  "description": "WickXC desktop shell (Tauri v2)",
   "scripts": {
     "tauri": "tauri",
     "app:dev": "tauri dev",

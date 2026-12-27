@@ -1,7 +1,12 @@
-# QuantTerminal Pro: project memory
+# WickXC: project memory
 
 Open-source, local-first, offline-capable, execution-native quantitative trading workstation and
 research OS, built to surpass TradingView. Full product spec: `docs/SPEC.md`.
+
+The app was called QuantTerminal Pro until 2026-12-27. What a person reads says WickXC. What programs and saved data
+depend on keeps the old name on purpose: packages, modules and commands (`quantterminal`, `@quantterminal/*`), the folder
+`~/.quantterminal`, `QT_*` variables, storage keys and database names, `quantterminal.*` type strings inside files and
+certificates, the `X-QuantTerminal-*` webhook headers, Tradovate's `app_id` and the desktop app's identifier.
 
 ## Non-negotiables
 

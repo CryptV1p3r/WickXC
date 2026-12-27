@@ -33,7 +33,7 @@ interface TabStripProps {
 export function TabStrip({ tabs, active, onSelect, onClose, onNew, live, notice, account }: TabStripProps) {
   return (
     <div data-testid="tab-strip" className="flex h-[42px] shrink-0 items-stretch bg-strip">
-      <div className="grid w-[52px] shrink-0 place-items-center text-ink" title="QuantTerminal Pro">
+      <div className="grid w-[52px] shrink-0 place-items-center text-ink" title="WickXC">
         <BrandMark className="size-5" />
       </div>
       <div role="tablist" aria-label="Open tabs" className="flex min-w-0 items-stretch overflow-x-auto [scrollbar-width:none]">

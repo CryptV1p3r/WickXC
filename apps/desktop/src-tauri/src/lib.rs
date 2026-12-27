@@ -1,4 +1,4 @@
-//! QuantTerminal Pro's desktop shell: a Tauri v2 window over the web workstation.
+//! WickXC's desktop shell: a Tauri v2 window over the web workstation.
 //!
 //! Release builds embed `apps/web/dist` and serve it from Tauri's own protocol, so the whole
 //! workstation (charts, indicators, the WebAssembly quant core, DuckDB-WASM and Pyodide) loads

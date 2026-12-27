@@ -1,4 +1,4 @@
-# **QuantTerminal Pro — Master Engineering & Claude Code Prompt Blueprint**
+# **WickXC — Master Engineering & Claude Code Prompt Blueprint**
 
 # **1\. Executive Vision & Strategic Thesis**
 
@@ -10,13 +10,13 @@ Traditional cloud charting platforms, most notably TradingView, dominate retail 
 * **Paywalled Order Flow & Siloed Tools:** Microstructure data—bid/ask footprint charts, Cumulative Volume Delta (CVD), Depth of Market (DOM) ladders, and tick-level volume profiles—are locked behind tiered monthly paywalls, while remaining crippled by client-side browser aggregation throttles.  
 * **Accountability-Free Social Ecosystems:** Social trading feeds are saturated with unverified hindsight calls, edited charts, and deleted losing trade posts, devoid of cryptographic verification or link-backs to actual executions and verified track records.
 
-**QuantTerminal Pro** solves these structural failures. It is an open-source, local-first, offline-capable, execution-native, AI-orchestrated trading workstation and quantitative research operating system. QuantTerminal Pro achieves complete 1:1 functional parity with TradingView's charting UX (up to 16 synchronized charts, 59+ built-in technical indicators, drawing suites, tick-level bar replay, alert webhooks, market heatmaps, seasonals, company financials, and macro economic calendars) while augmenting the trader with an institutional quant validation suite and 15 structural differentiators engineered for the modern quantitative and multi-asset landscape.
+**WickXC** solves these structural failures. It is an open-source, local-first, offline-capable, execution-native, AI-orchestrated trading workstation and quantitative research operating system. WickXC achieves complete 1:1 functional parity with TradingView's charting UX (up to 16 synchronized charts, 59+ built-in technical indicators, drawing suites, tick-level bar replay, alert webhooks, market heatmaps, seasonals, company financials, and macro economic calendars) while augmenting the trader with an institutional quant validation suite and 15 structural differentiators engineered for the modern quantitative and multi-asset landscape.
 
 ---
 
 # **2\. System Architecture & 2026 Production Tech Stack**
 
-QuantTerminal Pro employs a high-throughput, memory-safe, local-first architecture built across Rust, TypeScript, WebAssembly, and Python.
+WickXC employs a high-throughput, memory-safe, local-first architecture built across Rust, TypeScript, WebAssembly, and Python.
 
 | Architectural Layer | Technologies & Libraries | Operational Responsibilities |
 | :---- | :---- | :---- |
@@ -225,7 +225,7 @@ export interface VerifiedSignal {
 ### **2\. Uncapped Indicator & Script Runtime**
 
 * **Indicator Library:** 59+ built-in technical indicators compiled in Rust WASM (RSI, MACD, Bollinger Bands, Supertrend, Ichimoku, EMA/SMA cross, ATR, Keltner Channels, Donchian, Parabolic SAR, Hull MA, Volume Profile, CVD, Chaikin Money Flow, etc.).  
-* **Zero Per-Chart Capping:** Unlike TradingView's tier-restricted indicator limits (2 to 25), QuantTerminal Pro allows unlimited simultaneous indicators per chart, powered by SIMD-accelerated WebAssembly.  
+* **Zero Per-Chart Capping:** Unlike TradingView's tier-restricted indicator limits (2 to 25), WickXC allows unlimited simultaneous indicators per chart, powered by SIMD-accelerated WebAssembly.  
 * **Hybrid Code Editor:** Integrated Monaco editor supporting Python, TypeScript, and JSON strategy definitions with live hot-reloading and syntax diagnostics.
 
 ### **3\. Market Auxiliary Engines**
@@ -389,9 +389,9 @@ An autonomous, multi-step agent pipeline running through Claude Code and local t
 The following block contains the complete, autonomous master prompt. Copy and paste it directly into an empty directory within your Claude Code terminal.
 
 ```
-You are the Lead Quantitative Architect and Principal Systems Engineer for **QuantTerminal Pro**—an open-source, local-first, execution-native trading workstation and quantitative operating system designed to surpass TradingView.
+You are the Lead Quantitative Architect and Principal Systems Engineer for **WickXC**—an open-source, local-first, execution-native trading workstation and quantitative operating system designed to surpass TradingView.
 
-Your objective is to scaffold, implement, compile, and verify the complete production codebase for QuantTerminal Pro within this monorepo.
+Your objective is to scaffold, implement, compile, and verify the complete production codebase for WickXC within this monorepo.
 
 ### SYSTEM SPECIFICATIONS & PRODUCTION TECH STACK
 1. **Frontend Workspace:** React 19, TypeScript (strict mode), Tailwind CSS v4, Lucide icons, Vite.

@@ -1,4 +1,4 @@
-"""QuantTerminal Pro Python SDK.
+"""WickXC Python SDK.
 
 * Canonical primitives: :class:`NormalizedBar`, :class:`NormalizedTick`, :class:`BracketOrder`,
   :class:`PortfolioPosition`, :class:`VerifiedSignal` (strict pydantic models with ``.issues()``).

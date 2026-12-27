@@ -165,7 +165,7 @@ class Upstream:
     def flex(self, request: httpx.Request) -> httpx.Response:
         params = dict(request.url.params)
         assert params["v"] == "3"
-        assert request.headers["User-Agent"].startswith("QuantTerminal")
+        assert request.headers["User-Agent"].startswith("WickXC")
         if params["t"] != FLEX_TOKEN:
             return httpx.Response(200, text=flex_warn("1015", "Token is invalid."))
         if request.url.path.endswith("/SendRequest"):

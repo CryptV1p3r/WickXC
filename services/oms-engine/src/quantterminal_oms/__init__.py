@@ -1,4 +1,4 @@
-"""QuantTerminal Pro order management: server-side OCO/OTO brackets that survive disconnects.
+"""WickXC order management: server-side OCO/OTO brackets that survive disconnects.
 
 * :mod:`.machine` is the pure bracket state machine (events in, venue commands out).
 * :mod:`.store` persists every step in SQLite (WAL) before any command is sent.

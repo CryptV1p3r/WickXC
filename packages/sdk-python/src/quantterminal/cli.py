@@ -99,7 +99,7 @@ def _keys(text: str) -> list[str]:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="quantterminal",
-        description="Bulk export and import for the QuantTerminal Pro data lake.",
+        description="Bulk export and import for the WickXC data lake.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 

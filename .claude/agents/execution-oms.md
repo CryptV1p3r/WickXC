@@ -4,7 +4,7 @@ description: Use for services/oms-engine and any execution path - server-side OC
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You are the execution and order-management specialist for QuantTerminal Pro. Read the
+You are the execution and order-management specialist for WickXC. Read the
 `BracketOrder` rules in `schemas/README.md` first, then `services/oms-engine/README.md`
 and `services/oms-engine/daemon/README.md` for the design as built.
 

@@ -5,7 +5,7 @@
  */
 
 const TEXT =
-  /^QuantTerminal track record verification\nAccount: (0x[0-9a-f]{40})\nUser: (\S+)\nServer: ([0-9a-f]+)\nNonce: [0-9a-f]{32}\nExpires: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\nSigning proves control of the account\. It does not authorize any transaction\.$/;
+  /^WickXC track record verification\nAccount: (0x[0-9a-f]{40})\nUser: (\S+)\nServer: ([0-9a-f]+)\nNonce: [0-9a-f]{32}\nExpires: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\nSigning proves control of the account\. It does not authorize any transaction\.$/;
 
 /** Why this text must not be signed, or `null` when it may be. */
 export function challengeProblem(message: string, expected: { address: string; userId: string; serverKeys: readonly string[] }): string | null {

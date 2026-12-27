@@ -1,7 +1,7 @@
 {
   "name": "@quantterminal/quant-wasm",
   "version": "0.1.0",
-  "description": "QuantTerminal Pro Rust core compiled to WebAssembly: indicators, volume profile, CVD, primitive validation, backtests, the six graduation checks, seasonals, order flow, session analytics, the screener and alert compilers, the chart-to-backtest pipeline, the risk engine and chart scripts",
+  "description": "WickXC Rust core compiled to WebAssembly: indicators, volume profile, CVD, primitive validation, backtests, the six graduation checks, seasonals, order flow, session analytics, the screener and alert compilers, the chart-to-backtest pipeline, the risk engine and chart scripts",
   "type": "module",
   "sideEffects": false,
   "exports": {

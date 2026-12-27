@@ -1,6 +1,6 @@
 [package]
 name = "quant-py"
-description = "Python bindings (PyO3) of the QuantTerminal Pro Rust core: module `quantterminal_core`"
+description = "Python bindings (PyO3) of the WickXC Rust core: module `quantterminal_core`"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

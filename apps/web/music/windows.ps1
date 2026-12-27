@@ -1,4 +1,4 @@
-# Tells QuantTerminal Pro what the media players of this computer play, and hands them its commands.
+# Tells WickXC what the media players of this computer play, and hands them its commands.
 # It asks Windows for what the media keys and the volume flyout use: the media sessions of all players,
 # browsers included. It writes a line of JSON whenever something changed, reads a command per line,
 # and ends when the app that started it does. Windows gets the whole text as an argument, so it has no

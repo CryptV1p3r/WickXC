@@ -5,7 +5,7 @@ import { challengeProblem } from './challenge.ts';
 const address = '0xAb00000000000000000000000000000000000012';
 const text = (change: Partial<Record<'account' | 'user' | 'server' | 'tail', string>> = {}) =>
   [
-    'QuantTerminal track record verification',
+    'WickXC track record verification',
     `Account: ${change.account ?? address.toLowerCase()}`,
     `User: ${change.user ?? 'u_1'}`,
     `Server: ${change.server ?? '0123456789abcdef'}`,

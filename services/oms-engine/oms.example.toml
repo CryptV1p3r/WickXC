@@ -1,4 +1,4 @@
-# QuantTerminal OMS configuration (quantterminal-oms --config <this file>).
+# WickXC OMS configuration (quantterminal-oms --config <this file>).
 # Every table under [venues] is one venue; its key is the venue name brackets use.
 # Secrets are never written here: give a secret field x as x_env (environment variable) or
 # x_file (a file readable only by its owner). Master wallet keys are never configured.

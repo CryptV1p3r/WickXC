@@ -1,4 +1,4 @@
-"""A venue served by the QuantTerminal execution daemon (``services/oms-engine/daemon``).
+"""A venue served by the WickXC execution daemon (``services/oms-engine/daemon``).
 
 The daemon runs venues whose SDKs live in TypeScript; today that is dYdX v4, traded with a
 permissioned trading key (dYdX's delegated session key: it can place and cancel orders on one

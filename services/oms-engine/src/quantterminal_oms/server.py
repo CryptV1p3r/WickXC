@@ -1225,9 +1225,7 @@ def describe(built: Built) -> list[str]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="quantterminal-oms", description="QuantTerminal Pro execution OMS"
-    )
+    parser = argparse.ArgumentParser(prog="quantterminal-oms", description="WickXC execution OMS")
     parser.add_argument("--config", default=os.environ.get("QT_OMS_CONFIG", DEFAULT_CONFIG))
     parser.add_argument("--host", help="overrides server.host")
     parser.add_argument("--port", type=int, help="overrides server.port")

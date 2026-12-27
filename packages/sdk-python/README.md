@@ -1,6 +1,6 @@
 # quantterminal (Python SDK)
 
-Canonical QuantTerminal Pro primitives (`NormalizedBar`, `NormalizedTick`, `BracketOrder`,
+Canonical WickXC primitives (`NormalizedBar`, `NormalizedTick`, `BracketOrder`,
 `PortfolioPosition`, `VerifiedSignal`) as strict pydantic models, plus `DataLake`, a local
 DuckDB store using the canonical schema in `schemas/duckdb/`, with bulk export and validated
 import in Parquet, CSV and Arrow IPC. File conventions: `schemas/INTERCHANGE.md`.

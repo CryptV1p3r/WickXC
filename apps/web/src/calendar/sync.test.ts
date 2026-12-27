@@ -122,7 +122,7 @@ describe('the live calendar', () => {
   });
 
   it('says when no server of the app answers', async () => {
-    const { world, sync } = page(CPI - MINUTE, { body: '<!doctype html><title>QuantTerminal Pro</title>' });
+    const { world, sync } = page(CPI - MINUTE, { body: '<!doctype html><title>WickXC</title>' });
     await sync.start();
     expect(world.states.at(-1)?.sources[0]?.error).toBe(`Economic calendar: ${NO_SERVER}`);
     expect(world.stored.size).toBe(0);

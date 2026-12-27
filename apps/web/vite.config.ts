@@ -62,8 +62,8 @@ const pwa = VitePWA({
   manifestFilename: 'manifest.webmanifest',
   manifest: {
     id: '/',
-    name: 'QuantTerminal Pro',
-    short_name: 'QuantTerminal',
+    name: 'WickXC',
+    short_name: 'WickXC',
     description: 'Trading charts, order flow, backtests and paper trading on your own computer. Also works offline.',
     start_url: '/',
     scope: '/',
@@ -73,9 +73,9 @@ const pwa = VitePWA({
     theme_color: '#2e2e2e',
     categories: ['finance', 'productivity'],
     icons: [
-      { src: '/icons/q-192.png', sizes: '192x192', type: 'image/png' },
-      { src: '/icons/q-512.png', sizes: '512x512', type: 'image/png' },
-      { src: '/icons/q-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: '/icons/alpha-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icons/alpha-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/icons/alpha-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   },
   injectManifest: {

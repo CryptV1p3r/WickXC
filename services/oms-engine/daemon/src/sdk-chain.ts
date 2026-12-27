@@ -87,7 +87,7 @@ export class SdkChain implements Chain {
       useTimestampNonce: true,
       broadcastTimeoutMs: 15_000,
       requestTimeoutMs: 10_000,
-      memo: 'QuantTerminal Pro',
+      memo: 'WickXC',
       ...options,
     };
   }

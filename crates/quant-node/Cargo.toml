@@ -1,6 +1,6 @@
 [package]
 name = "quant-node"
-description = "Node.js bindings (napi-rs) of the QuantTerminal Pro Rust core, loaded by @quantterminal/quant-node"
+description = "Node.js bindings (napi-rs) of the WickXC Rust core, loaded by @quantterminal/quant-node"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

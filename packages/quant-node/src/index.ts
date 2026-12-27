@@ -1,5 +1,5 @@
 /**
- * QuantTerminal Pro's Rust core in Node.js as a native addon (napi-rs): the indicator catalog
+ * WickXC's Rust core in Node.js as a native addon (napi-rs): the indicator catalog
  * and engine, volume profile, cumulative volume delta, canonical primitive validation, the
  * backtest runners, the six graduation checks, seasonals, order flow, session analytics, the
  * natural-language screener and alert compilers, the chart-to-backtest pipeline, the portfolio

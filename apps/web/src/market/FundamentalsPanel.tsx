@@ -151,7 +151,7 @@ export function FundamentalsPanel({ store, instrument, instruments, timeZone, ho
           <p className="min-w-[240px] flex-1 leading-relaxed">
             {tab.live
               ? 'Figures come from the reports companies file with the SEC. A price that is not on the chart is the close in an iShares fund’s daily file.'
-              : 'Open QuantTerminal in the browser and the figures come by themselves.'}
+              : 'Open WickXC in the browser and the figures come by themselves.'}
           </p>
           <MarketImport store={store} label="Import a file" testId="fundamentals-import" onImported={onWritten} />
         </footer>
@@ -454,7 +454,7 @@ function Nothing({ tab, store }: { tab: Fundamentals; store: MarketStore | null 
   if (!live) {
     return (
       <EmptyState icon={FileSpreadsheet} title="The desktop app has no live company figures" testId="fundamentals-empty" cli={FUNDAMENTALS_CLI} action={importFile}>
-        Open QuantTerminal in the browser for figures from the SEC, or import a file with them (Parquet or CSV) here.
+        Open WickXC in the browser for figures from the SEC, or import a file with them (Parquet or CSV) here.
       </EmptyState>
     );
   }

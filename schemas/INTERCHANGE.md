@@ -1,6 +1,6 @@
 # File interchange (export and import)
 
-Every QuantTerminal Pro export holds the rows of **one** primitive with its canonical columns
+Every WickXC export holds the rows of **one** primitive with its canonical columns
 (`schemas/duckdb/001_canonical_primitives.sql`), named exactly as in the DDL. The Python SDK
 (`quantterminal.interchange`, `DataLake.export` / `import_file`) and the TypeScript lake
 (`@quantterminal/sdk`) write and read the same files; tests in both languages pin the details

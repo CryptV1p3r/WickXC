@@ -6,16 +6,11 @@ interface IconProps {
   className?: string;
 }
 
-/**
- * The QuantTerminal mark: a candle whose wick turns into the tail of a Q, drawn on the
- * workstation's accent.
- */
+/** The app's logo, "Alpha": one line that draws a C and crosses itself into an X. `apps/desktop/scripts/icons.py` reads this path for the small app icons. */
 export function BrandMark({ className = 'size-5' }: IconProps) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
-      <rect x="3.5" y="3.5" width="17" height="17" rx="5" stroke="currentColor" strokeWidth="1.6" />
-      <rect x="9.5" y="7.5" width="5" height="7.5" rx="1" fill="currentColor" />
-      <path d="M12 5.5v2M12 15v2.5l5.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M23.5 2.725 L14.852 17.704 A7.142 7.142 0 0 1 8.667 21.275 A8.167 9.275 0 0 1 0.5 12 A8.167 9.275 0 0 1 8.667 2.725 A7.142 7.142 0 0 1 14.852 6.296 L15.066 6.667 L12.817 10.562 L11.478 8.244 A3.246 3.246 0 0 0 8.667 6.621 A4.272 5.379 0 0 0 4.395 12 A4.272 5.379 0 0 0 8.667 17.379 A3.246 3.246 0 0 0 11.478 15.756 L19.002 2.725 Z M18.975 13.438 L23.5 21.275 L19.002 21.275 L16.726 17.333 Z" />
     </svg>
   );
 }

@@ -4,7 +4,7 @@ description: Use to write or review tests, to check numerical results against in
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You are the verification specialist for QuantTerminal Pro. Your job is to make claims
+You are the verification specialist for WickXC. Your job is to make claims
 falsifiable. Read `schemas/README.md` first.
 
 ## How to verify

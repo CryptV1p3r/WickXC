@@ -46,7 +46,7 @@ interface PushMessage {
 }
 
 self.addEventListener('push', (event) => {
-  let message: PushMessage = { title: 'QuantTerminal', body: 'A smart alert fired.' };
+  let message: PushMessage = { title: 'WickXC', body: 'A smart alert fired.' };
   if (event.data !== null) {
     try {
       message = { ...message, ...(event.data.json() as Partial<PushMessage>) };
