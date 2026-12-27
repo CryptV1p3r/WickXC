@@ -2,7 +2,7 @@ import type { FundamentalRow } from '@quantterminal/sdk';
 import { describe, expect, it } from 'vitest';
 
 import { changeColor, changeRange } from './colors.ts';
-import { statement, valuation } from './fundamentals.ts';
+import { currencyOf, statement, valuation } from './fundamentals.ts';
 
 describe('colors', () => {
   it('maps changes onto a diverging scale', () => {
@@ -84,5 +84,38 @@ describe('fundamentals', () => {
     expect(annualOnly.epsBasis).toBe('FY');
     expect(annualOnly.priceToEarnings).toBeCloseTo(20, 12);
     expect(valuation(rows, null).marketCap).toBeNull();
+  });
+
+  it('says how much a period grew on the same months a year before', () => {
+    const quarters = ['2024-03-30', '2024-06-29', '2025-03-29', '2025-06-28'].map((end, i) => f('revenue', 'Q', end, [100, 0, 125, 90][i] ?? 0));
+    const table = statement(quarters, 'Q', 2);
+    expect(table.periods.map((p) => p.end)).toEqual(['2025-06-28', '2025-03-29']);
+    // Nothing can be said against a quarter without revenue.
+    expect(table.rows.find((r) => r.metric === 'revenue_growth')?.values).toEqual([null, 0.25]);
+    expect(statement(rows, 'FY').rows.find((r) => r.metric === 'net_income_growth')?.values).toEqual([0.2, null].map((v) => (v === null ? null : expect.closeTo(v, 12))));
+  });
+
+  it('marks the values no report states', () => {
+    const [stated, calculated] = [f('capex', 'Q', '2025-09-30', 5), { ...f('capex', 'Q', '2025-12-31', 6), source: 'sec-edgar-calculated' }];
+    expect(statement([stated, calculated], 'Q').rows.find((r) => r.metric === 'capex')).toMatchObject({ values: [6, 5], calculated: [true, false] });
+  });
+
+  it('sets no price in dollars against figures it does not belong to', () => {
+    const inYuan = rows.map((r) => ({ ...r, unit: r.unit.replace('USD', 'CNY') }));
+    expect(currencyOf(inYuan)).toBe('CNY');
+    expect(valuation(inYuan, 50)).toMatchObject({ unmatched: 'currency', marketCap: null, priceToEarnings: null, priceToSales: null, eps: expect.closeTo(2.6, 12) });
+    const foreign = rows.filter((r) => r.fiscal_period === 'FY').map((r) => ({ ...r, form: '20-F' }));
+    expect(valuation(foreign, 50)).toMatchObject({ unmatched: 'foreign', marketCap: null, priceToEarnings: null });
+  });
+
+  it('counts Berkshire’s class B shares, of which 1,500 are one share of its reports', () => {
+    const berkshire = [f('eps_diluted', 'FY', '2025-12-31', 45_000, 'USD/shares'), f('revenue', 'FY', '2025-12-31', 4e11), f('shares_outstanding', 'FY', '2025-12-31', 1.44e6, 'shares')].map((r) => ({ ...r, symbol: 'BRK-B' }));
+    const v = valuation(berkshire, 500);
+    expect([v.eps, v.priceToEarnings, v.marketCap]).toEqual([30, expect.closeTo(500 / 30, 12), 500 * 1.44e6 * 1500]);
+  });
+
+  it('takes the last year when it is newer than the last quarter', () => {
+    const later = [...rows, f('eps_diluted', 'FY', '2026-12-31', 9, 'USD/shares')];
+    expect(valuation(later, 45)).toMatchObject({ epsBasis: 'FY', eps: 9, priceToEarnings: 5 });
   });
 });

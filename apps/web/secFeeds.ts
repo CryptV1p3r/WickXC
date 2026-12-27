@@ -1,0 +1,135 @@
+/**
+ * Company figures from the SEC's EDGAR, asked by this app's own server: the SEC needs no key but
+ * answers no page of another site. The page sends a company's number (CIK) and never an address.
+ * A company's document holds everything it ever reported, up to some 30 MB, so it is read here and
+ * the page gets the few figures it shows.
+ */
+
+import type { Connect } from 'vite';
+
+import { parseSecCompanies, parseSecCompanyFacts } from '../../packages/sdk-ts/src/market/sec.ts';
+import { Http, sendJson, type Fetch } from './feedHttp.ts';
+import { SourceError } from './src/calendar/parse.ts';
+import type { FeedAnswer } from './src/calendar/sources.ts';
+import { SEC_COMPANIES_TTL_MS, SEC_COMPANY_TTL_MS } from './src/market/secFeeds.ts';
+
+const NAME = 'SEC EDGAR';
+/**
+ * The SEC asks automated clients to say what they are. Whoever wants to be reachable puts a name
+ * and an address there (`QT_SEC_USER_AGENT`); this default names no one.
+ */
+export const DEFAULT_AGENT = 'Local charting workstation (personal use)';
+/** The SEC allows ten requests a second. */
+const SPACING_MS = 150;
+/** Newer figures than the kept ones are asked for at most this often per company. */
+const AGAIN_MS = 60_000;
+/** An address that asked too much is let in again after about ten minutes. */
+const REFUSED_MS = 10 * 60_000;
+const MAX_BYTES = 64 * 1024 * 1024;
+/** Companies kept in memory, some 200 KB each. */
+const MAX_KEPT = 40;
+
+/** `companies`, or a company's ten digits. */
+type SecFeedId = string;
+
+const addressOf = (id: SecFeedId): string =>
+  id === 'companies' ? 'https://www.sec.gov/files/company_tickers_exchange.json' : `https://data.sec.gov/api/xbrl/companyfacts/CIK${id}.json`;
+
+export class SecFeeds {
+  private readonly kept = new Map<SecFeedId, FeedAnswer & { at: number }>();
+  private readonly failed = new Map<SecFeedId, { at: number; error: string }>();
+  private readonly running = new Map<SecFeedId, Promise<FeedAnswer>>();
+  private readonly http: Http;
+  /** The last request in line. */
+  private line: Promise<unknown> = Promise.resolve();
+  private lastAsked = Number.NEGATIVE_INFINITY;
+  private refusedUntil = 0;
+
+  constructor(
+    fetch: Fetch,
+    private readonly agent: string = DEFAULT_AGENT,
+    private readonly now: () => number = Date.now,
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  ) {
+    this.http = new Http(fetch, NAME, undefined, MAX_BYTES);
+  }
+
+  /**
+   * The list of companies, or a company's figures: `value` is `null` with a time when the SEC has none for it. With
+   * `after`, an answer from then on.
+   */
+  get(id: SecFeedId, after: number | null = null): Promise<FeedAnswer> {
+    const running = this.running.get(id);
+    if (running !== undefined) return running;
+    const [now, kept, failed] = [this.now(), this.kept.get(id), this.failed.get(id)];
+    const ttl = id === 'companies' ? SEC_COMPANIES_TTL_MS : SEC_COMPANY_TTL_MS;
+    if (kept !== undefined && (now - kept.at < AGAIN_MS || (after === null ? now - kept.at < ttl : kept.at >= after))) return Promise.resolve(kept);
+    if (now < this.refusedUntil || (failed !== undefined && now - failed.at < SPACING_MS)) return Promise.resolve(this.without(id, failed?.error ?? this.refusal()));
+    const run = this.ask(id).finally(() => this.running.delete(id));
+    this.running.set(id, run);
+    return run;
+  }
+
+  private without(id: SecFeedId, error: string): FeedAnswer {
+    return { ...(this.kept.get(id) ?? { at: null, value: null }), error };
+  }
+
+  private refusal(): string {
+    return `${NAME} takes no more requests from this address for some minutes`;
+  }
+
+  private async ask(id: SecFeedId): Promise<FeedAnswer> {
+    const turn = this.line.then(async () => {
+      if (this.now() < this.refusedUntil) throw new SourceError(this.refusal());
+      const pause = this.lastAsked + SPACING_MS - this.now();
+      if (pause > 0) await this.sleep(pause);
+      this.lastAsked = this.now();
+      return this.load(id);
+    });
+    this.line = turn.catch(() => undefined);
+    try {
+      const answer = { at: this.now(), value: await turn, error: null };
+      this.kept.delete(id);
+      this.kept.set(id, answer);
+      const oldest = [...this.kept.keys()].find((k) => k !== 'companies');
+      if (this.kept.size > MAX_KEPT + 1 && oldest !== undefined) this.kept.delete(oldest);
+      this.failed.delete(id);
+      return answer;
+    } catch (error) {
+      const message = error instanceof SourceError ? error.message : `${NAME} sent something other than expected`;
+      this.failed.set(id, { at: this.now(), error: message });
+      return this.without(id, message);
+    }
+  }
+
+  private async load(id: SecFeedId): Promise<unknown> {
+    let body: string;
+    try {
+      body = await this.http.text(addressOf(id), { headers: { 'User-Agent': this.agent, Accept: 'application/json' } });
+    } catch (error) {
+      if (!(error instanceof SourceError)) throw error;
+      // Funds, trusts and most foreign companies' second listings file no figures.
+      if (error.status === 404 && id !== 'companies') return null;
+      if (error.status === 403 || error.status === 429) {
+        this.refusedUntil = this.now() + REFUSED_MS;
+        throw new SourceError(this.refusal(), error.status);
+      }
+      throw error;
+    }
+    const payload: unknown = JSON.parse(body);
+    return id === 'companies' ? parseSecCompanies(payload) : parseSecCompanyFacts(payload, '');
+  }
+}
+
+/** Answers `/sec/companies.json` and `/sec/company/<ten digits>.json`, with `?after=<epoch ms>` for an answer from then on. */
+export function serveSec(feeds: SecFeeds): Connect.NextHandleFunction {
+  return (req, res, next) => {
+    const [, list, cik, after] = /^\/sec\/(?:(companies)|company\/(\d{10}))\.json(?:\?after=(\d{1,15}))?$/.exec(req.url ?? '') ?? [];
+    const id = list ?? cik;
+    if (id === undefined || req.method !== 'GET') {
+      next();
+      return;
+    }
+    void feeds.get(id, after === undefined ? null : Number(after)).then((answer) => sendJson(res, answer));
+  };
+}

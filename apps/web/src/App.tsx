@@ -842,14 +842,6 @@ export function App() {
     ];
   }, [workspace.active, workspace.layoutId, workspace.sync, activePane, seriesCatalog, indicatorSpecs, scriptSpecs, sessionSetup, setRightPanel, openPage, openDock, toChart]);
 
-  const priceOf = useCallback(
-    (symbol: string) => {
-      const instrument = seriesCatalog.instruments.find((i) => i.split('@')[0] === symbol);
-      return instrument === undefined ? null : (seriesCatalog.summary(instrument, null)?.lastClose ?? null);
-    },
-    [seriesCatalog],
-  );
-
   const indicatorError = activeIndicators.errors[0] ?? (core.status === 'failed' ? core.error : null);
 
   /** Runs a lake write (waiting for the lake to open), makes it durable, and reads the list of series again. */
@@ -1428,9 +1420,9 @@ export function App() {
         );
       case 'fundamentals':
         return (
-          <Scroll>
-            <FundamentalsPanel store={market} activeSymbol={activeInstrument?.split('@')[0] ?? null} priceOf={priceOf} version={marketVersion} onWritten={onMarketWritten} />
-          </Scroll>
+          <Fill>
+            <FundamentalsPanel store={market} instrument={activeInstrument} instruments={seriesCatalog.instruments} timeZone={timeZone} hours12={workspace.settings.hours12} version={marketVersion} onWritten={onMarketWritten} />
+          </Fill>
         );
       case 'calendar':
         return (
