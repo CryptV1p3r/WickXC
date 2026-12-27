@@ -13,7 +13,7 @@ research operating system. See [`docs/SPEC.md`](docs/SPEC.md) for the product sp
 | `packages/sdk-python` | Python | `quantterminal`: models, DuckDB/Parquet data lake, quant API, strategy builder, market data loaders, chart-to-backtest runs with signed certificates, risk, MCP server |
 | `packages/sdk-ts` | TypeScript | `@quantterminal/sdk`: types, decoders, validators, DuckDB lake, market tables, certificate verification |
 | `packages/quant-wasm`, `packages/quant-node` | TypeScript | The core for browsers and Node |
-| `apps/web` | React 19 / Vite | Workstation: 1–16 synchronized charts, drawings, replay, Strategy Tester with the six checks, heatmaps, seasonals, fundamentals, macro calendar, order flow, sessions, screener, chart-to-backtest, smart alerts, risk cockpit |
+| `apps/web` | React 19 / Vite | Workstation: 1–16 synchronized charts, drawings, replay, Strategy Tester with the six checks, heatmaps, seasonals, fundamentals, macro calendar, order flow, sessions, screener, chart-to-backtest, smart alerts, risk cockpit, a control for the computer's music |
 | `services/oms-engine` | Python | `quantterminal_oms`: server-side OCO/OTO bracket OMS, venue adapters, paper engine, screener and smart alerts with Alert → Bracket hooks, Web Push, MCP server |
 | `services/oms-engine/daemon` | TypeScript | dYdX v4 execution daemon with permissioned trading keys |
 | `schemas/` | SQL / JSON | Canonical DuckDB DDL and cross-language conformance fixtures |
@@ -130,6 +130,11 @@ once is known to others: cancel it at the exchange, then make a new one.
   find by name or ticker. The figures come from the reports companies file with the SEC and need no key. The list of
   companies comes with the app. For today's list, set `QT_SEC_USER_AGENT` to a name and an email address before
   `scripts/start.sh`: the SEC gives it only to those who say who they are.
+* **Music** in the top bar shows the song that plays on your computer, with buttons for back, play or pause, and skip. It
+  works with the players that react to the media keys of your keyboard: the Spotify app, YouTube Music in a browser, or your
+  own player. You sign in to nothing. Click the song to see its artist, to pick another player when several are open, or to
+  hide the player; the `⋯` menu brings it back. It needs the app's own server (`scripts/start.sh`, on Linux or in WSL on
+  Windows). It is not in the desktop app, on phones or on macOS, which tells other programs nothing about what it plays.
 * **Replay** plays the past back: click the bar to start after, or take a date, the first bar or a random one. `Shift`
   with the arrow keys plays, pauses and steps, and paper orders fill on the replayed prices.
 * The **Strategy Tester** reports the account beside buying and holding, drawdowns, results by month, quarter, year and

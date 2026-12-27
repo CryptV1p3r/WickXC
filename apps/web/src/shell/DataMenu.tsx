@@ -1,7 +1,8 @@
 import { EXPORT_FORMATS, type ExportFormat } from '@quantterminal/sdk';
-import { Command, Download, Ellipsis, FileJson, Info, Keyboard, Upload } from 'lucide-react';
+import { Command, Download, Ellipsis, FileJson, Info, Keyboard, Music2, Upload } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 
+import { showMusic, useMusic } from '../music/client.ts';
 import { cn } from '../ui/cn.ts';
 import { IMPORT_BARS_INPUT } from '../ui/EmptyState.tsx';
 import { Tip } from '../ui/primitives.tsx';
@@ -142,9 +143,7 @@ export function DataPanel(props: DataPanelProps) {
               onClick={() => props.onSync(key, !props.sync[key])}
             >
               {SYNC_LABELS[key]}
-              <span className={cn('relative h-3.5 w-6 rounded-full transition-colors', props.sync[key] ? 'bg-accent' : 'bg-edge-strong')}>
-                <span className={cn('absolute top-0.5 size-2.5 rounded-full bg-ink transition-[left]', props.sync[key] ? 'left-3' : 'left-0.5')} />
-              </span>
+              <Switch on={props.sync[key]} />
             </button>
           ))}
         </div>
@@ -173,6 +172,7 @@ export function DataPanel(props: DataPanelProps) {
           Keyboard shortcuts
           <kbd className="ml-auto font-sans text-[12px] text-ink-faint">Ctrl /</kbd>
         </button>
+        <MusicRow />
         <div data-testid="about" className="flex items-start gap-2.5 px-2 py-1.5 text-[13px] leading-snug text-ink-muted">
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
@@ -189,6 +189,27 @@ export function DataPanel(props: DataPanelProps) {
         </div>
       </div>
     </>
+  );
+}
+
+/** Shows or hides the music player of the top bar, where this computer says what it plays. */
+function MusicRow() {
+  const { on, heard } = useMusic();
+  if (on && heard === null) return null;
+  return (
+    <button type="button" role="switch" data-testid="music-switch" aria-checked={on} className={cn(ROW, 'phone:hidden')} onClick={() => showMusic(!on)}>
+      <Music2 />
+      Music in the top bar
+      <Switch on={on} className="ml-auto" />
+    </button>
+  );
+}
+
+function Switch({ on, className }: { on: boolean; className?: string }) {
+  return (
+    <span className={cn('relative h-3.5 w-6 rounded-full transition-colors', on ? 'bg-accent' : 'bg-edge-strong', className)}>
+      <span className={cn('absolute top-0.5 size-2.5 rounded-full bg-ink transition-[left]', on ? 'left-3' : 'left-0.5')} />
+    </span>
   );
 }
 

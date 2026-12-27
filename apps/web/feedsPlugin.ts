@@ -3,6 +3,7 @@ import type { ServerResponse } from 'node:http';
 import type { Connect, Plugin, ViteDevServer } from 'vite';
 
 import { CalendarFeeds, serveCalendar } from './calendarFeeds.ts';
+import { MusicFeed, musicSource, serveMusic } from './music/server.ts';
 import { SecFeeds, serveSec } from './secFeeds.ts';
 
 /**
@@ -98,10 +99,13 @@ const serve: Connect.NextHandleFunction = (req, res, next) => {
  * Hands the page what sites refuse to answer it themselves, and nothing else: the holdings files of
  * {@link FUNDS}, the newest under `/feeds/ishares/<id>.csv` and one of an earlier session under
  * `<id>-before.csv` (empty when none was seen), the economic calendar's sources under
- * `/feeds/calendar/<feed>.json`, and company figures from the SEC under `/feeds/sec/`.
+ * `/feeds/calendar/<feed>.json`, and company figures from the SEC under `/feeds/sec/`. What the
+ * computer's media players play is under `/music/`, for pages on this computer only.
  */
 export function feeds(): Plugin {
   const attach = ({ middlewares }: Pick<ViteDevServer, 'middlewares'>) => {
+    const music = musicSource();
+    middlewares.use('/music', serveMusic(music === null ? null : new MusicFeed(music)));
     middlewares.use('/feeds', serve);
     middlewares.use('/feeds', serveCalendar(new CalendarFeeds(fetch)));
     middlewares.use('/feeds', serveSec(new SecFeeds(fetch, process.env.QT_SEC_USER_AGENT?.trim() || undefined)));

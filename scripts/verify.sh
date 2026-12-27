@@ -123,10 +123,18 @@ cargo build --release --features tauri/custom-protocol \
   --manifest-path apps/desktop/src-tauri/Cargo.toml
 
 if [[ "${QT_SKIP_E2E:-0}" == "1" ]]; then
-  step "E2E skipped (QT_SKIP_E2E=1): Playwright, desktop smoke test, launcher self-test"
+  step "E2E skipped (QT_SKIP_E2E=1): Playwright, music player, desktop smoke test, launcher self-test"
 else
   step "Web: Playwright E2E"
   pnpm --filter @quantterminal/web e2e
+
+  # The browser that plays reports to a D-Bus of the check's own; the job "music" of CI does the same on Windows.
+  step "Web: the music player with a real player (Chrome)"
+  if command -v dbus-daemon > /dev/null; then
+    pnpm --filter @quantterminal/web music:check
+  else
+    echo "Skipped: it needs dbus-daemon (package dbus)"
+  fi
 
   step "Desktop shell: WebDriver smoke test (offline bundle, WASM backtest, lake persistence)"
   if [[ -n "${DISPLAY:-}" ]]; then

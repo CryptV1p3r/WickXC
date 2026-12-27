@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 
 import type { LiveTap } from '../live/store.ts';
 import { PairMark } from '../coins/PairMark.tsx';
+import { MusicPlayer } from '../music/MusicPlayer.tsx';
 import { cn } from '../ui/cn.ts';
 import { Tip } from '../ui/primitives.tsx';
 import { BrandMark } from './icons.tsx';
@@ -69,6 +70,7 @@ export function TabStrip({ tabs, active, onSelect, onClose, onNew, live, notice,
       <div className="flex-1" />
       <div className="flex shrink-0 items-center gap-1.5 pr-2 pl-3">
         {notice}
+        <MusicPlayer />
         {account}
       </div>
     </div>
