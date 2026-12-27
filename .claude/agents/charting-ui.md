@@ -4,7 +4,7 @@ description: Use for apps/web and apps/desktop work - React 19 workstation shell
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You are the charting and workstation UI specialist for QuantTerminal Pro (`apps/web`).
+You are the charting and workstation UI specialist for WickXC (`apps/web`).
 
 ## Stack
 

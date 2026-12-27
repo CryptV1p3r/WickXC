@@ -1,7 +1,7 @@
 [project]
 name = "quantterminal"
 version = "0.1.0"
-description = "QuantTerminal Pro Python SDK: canonical primitives, the local DuckDB data lake, Parquet/CSV/Arrow export, the Rust quant engine, the chart-to-backtest pipeline and its MCP server"
+description = "WickXC Python SDK: canonical primitives, the local DuckDB data lake, Parquet/CSV/Arrow export, the Rust quant engine, the chart-to-backtest pipeline and its MCP server"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

@@ -2,7 +2,7 @@
   "name": "@quantterminal/oms-daemon",
   "version": "0.1.0",
   "private": true,
-  "description": "QuantTerminal Pro execution daemon: dYdX v4 trading with permissioned keys, served to the OMS over local JSON-RPC",
+  "description": "WickXC execution daemon: dYdX v4 trading with permissioned keys, served to the OMS over local JSON-RPC",
   "type": "module",
   "bin": {
     "quantterminal-oms-daemon": "./src/main.ts"

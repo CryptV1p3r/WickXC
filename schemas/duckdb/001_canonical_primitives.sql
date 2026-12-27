@@ -1,4 +1,4 @@
--- QuantTerminal Pro: canonical DuckDB schema for the five data primitives.
+-- WickXC: canonical DuckDB schema for the five data primitives.
 --
 -- This file is the single source of truth for column names, logical types,
 -- nullability and primary keys. The Rust (crates/quant-core), TypeScript

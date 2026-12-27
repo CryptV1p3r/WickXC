@@ -1,4 +1,4 @@
-"""The QuantTerminal research MCP server: the lake, pattern detector, strategy compiler, Rust
+"""The WickXC research MCP server: the lake, pattern detector, strategy compiler, Rust
 backtester, six-check validator, alert compiler and risk engine as tools for Claude Code.
 
 Run it over stdio (``.mcp.json`` at the repository root registers it)::
@@ -62,7 +62,7 @@ _R = TypeVar("_R")
 _TRADES_SHOWN: Final = 10
 
 INSTRUCTIONS: Final = """\
-QuantTerminal Pro research tools over the user's local DuckDB/Parquet lake.
+WickXC research tools over the user's local DuckDB/Parquet lake.
 
 For a request such as "fetch BTC 1h data -> find bullish engulfing -> build a strategy with
 $1,000 capital -> backtest", call extract_chart_context with the request, then detect_pattern,
@@ -145,7 +145,7 @@ def build_server(
     runs = Path(runs_dir)
     server = MCPServer(
         "quantterminal",
-        title="QuantTerminal Pro research",
+        title="WickXC research",
         instructions=INSTRUCTIONS,
         version="0.1.0",
     )

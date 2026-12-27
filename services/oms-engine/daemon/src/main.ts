@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * quantterminal-oms-daemon: dYdX v4 execution for the QuantTerminal OMS.
+ * quantterminal-oms-daemon: dYdX v4 execution for the WickXC OMS.
  *
  *   quantterminal-oms-daemon serve
  *   quantterminal-oms-daemon keys prepare --owner dydx1… [--subaccount 0] [--market BTC-USD …]

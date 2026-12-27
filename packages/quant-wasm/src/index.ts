@@ -1,5 +1,5 @@
 /**
- * QuantTerminal Pro's Rust core in the browser: the indicator catalog and engine, volume
+ * WickXC's Rust core in the browser: the indicator catalog and engine, volume
  * profile, cumulative volume delta, canonical primitive validation, the backtest runners, the
  * six graduation checks, seasonals, order flow (footprint, book, DOM events), session analytics,
  * the natural-language screener and alert compilers, the chart-to-backtest pipeline, the

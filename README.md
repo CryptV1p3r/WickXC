@@ -1,8 +1,11 @@
-# QuantTerminal Pro
+# WickXC
 
 Open-source, local-first, offline-capable, execution-native quantitative trading workstation and
 research operating system. See [`docs/SPEC.md`](docs/SPEC.md) for the product spec and
 [`CLAUDE.md`](CLAUDE.md) for architecture, conventions and what is still open.
+
+WickXC was called QuantTerminal Pro until December 2026. Commands, packages, file names and the
+data folder `~/.quantterminal` keep the old name, so saved data and scripts go on working.
 
 ## Monorepo
 

@@ -1,6 +1,6 @@
 # Canonical schemas and conformance suite
 
-Everything in QuantTerminal Pro (charting, backtesting, screening, execution) runs on five
+Everything in WickXC (charting, backtesting, screening, execution) runs on five
 primitives: `NormalizedBar`, `NormalizedTick`, `BracketOrder`, `PortfolioPosition` and
 `VerifiedSignal`. They are implemented three times (Rust, TypeScript, Python) and stored once
 (DuckDB tables and Parquet files). This folder is what keeps the three implementations identical.

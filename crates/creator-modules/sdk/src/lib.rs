@@ -1,4 +1,4 @@
-//! Helpers for QuantTerminal marketplace modules, ABI version 1.
+//! Helpers for WickXC marketplace modules, ABI version 1.
 //!
 //! A module is a WebAssembly binary with **no imports** that exports `memory`, `qt_alloc` and
 //! either an indicator or a strategy entry point, and carries its manifest (JSON) in a custom

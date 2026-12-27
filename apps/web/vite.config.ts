@@ -62,8 +62,8 @@ const pwa = VitePWA({
   manifestFilename: 'manifest.webmanifest',
   manifest: {
     id: '/',
-    name: 'QuantTerminal Pro',
-    short_name: 'QuantTerminal',
+    name: 'WickXC',
+    short_name: 'WickXC',
     description: 'Trading charts, order flow, backtests and paper trading on your own computer. Also works offline.',
     start_url: '/',
     scope: '/',

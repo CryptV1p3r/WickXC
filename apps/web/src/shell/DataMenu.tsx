@@ -176,7 +176,7 @@ export function DataPanel(props: DataPanelProps) {
         <div data-testid="about" className="flex items-start gap-2.5 px-2 py-1.5 text-[13px] leading-snug text-ink-muted">
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
-            QuantTerminal Pro. Charts by{' '}
+            WickXC. Charts by{' '}
             <a className="text-accent hover:underline" href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
               TradingView Lightweight Charts™
             </a>

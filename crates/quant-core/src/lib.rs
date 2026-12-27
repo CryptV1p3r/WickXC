@@ -1,4 +1,4 @@
-//! QuantTerminal Pro computation core.
+//! WickXC computation core.
 //!
 //! This crate is shared by the browser/mobile build (WebAssembly), the desktop shell and the
 //! native services. Phase 1 provides the foundation every later module builds on:

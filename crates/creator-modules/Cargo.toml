@@ -1,4 +1,4 @@
-# Sample QuantTerminal marketplace modules (ABI v1), built for wasm32-unknown-unknown by
+# Sample WickXC marketplace modules (ABI v1), built for wasm32-unknown-unknown by
 # scripts/build-creator-modules.sh into fixtures/marketplace/. A separate workspace: these are
 # creator code compiled to WebAssembly, never linked into the host.
 [workspace]

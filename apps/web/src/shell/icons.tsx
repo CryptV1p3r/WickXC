@@ -7,7 +7,7 @@ interface IconProps {
 }
 
 /**
- * The QuantTerminal mark: a candle whose wick turns into the tail of a Q, drawn on the
+ * The WickXC mark: a candle whose wick turns into the tail of a Q, drawn on the
  * workstation's accent.
  */
 export function BrandMark({ className = 'size-5' }: IconProps) {

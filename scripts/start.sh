@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs QuantTerminal Pro locally with one command: the OMS (paper trading, multiplayer rooms,
+# Runs WickXC locally with one command: the OMS (paper trading, multiplayer rooms,
 # social ledger, marketplace, copy trading), the web workstation and both MCP servers.
 #
 #   bash scripts/start.sh               # production build served on :4173 (service worker, offline)
@@ -330,7 +330,7 @@ fi
 
 cat << EOF
 
-QuantTerminal Pro is running (logs in $QT_HOME/logs):
+WickXC is running (logs in $QT_HOME/logs):
 
   Web workstation   $WEB_URL
   OMS API           $OMS_URL   (paper venue; configuration $CONFIG)

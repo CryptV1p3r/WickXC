@@ -1,4 +1,4 @@
-"""Draws the QuantTerminal Pro icon (the white symbol on a black tile) at every size the PWA and the
+"""Draws the WickXC icon (the white symbol on a black tile) at every size the PWA and the
 Tauri bundle use. The symbol is ``BrandMark`` in ``apps/web/src/shell/icons.tsx``, a candle whose
 wick turns into the tail of a Q: keep the figures in ``draw`` the same as there.
 

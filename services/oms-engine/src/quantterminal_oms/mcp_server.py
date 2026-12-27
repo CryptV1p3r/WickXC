@@ -46,7 +46,7 @@ _P = ParamSpec("_P")
 _R = TypeVar("_R")
 
 INSTRUCTIONS: Final = """\
-QuantTerminal Pro OMS tools: server-side OCO/OTO brackets, positions, previews and smart alerts.
+WickXC OMS tools: server-side OCO/OTO brackets, positions, previews and smart alerts.
 
 Always preview_order before place_bracket and show the user the bracket (entry, stop, targets,
 size) before placing it. Smart alerts take plain English ("BTC reclaims 68k with volume > 2x
@@ -369,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     where only the MCP client that started the server can call it). On a port, callers need the
     token in ``QT_MCP_TOKEN`` or ``QT_MCP_TOKEN_FILE``, which is not the one of the OMS."""
     parser = argparse.ArgumentParser(
-        prog="quantterminal-oms-mcp", description="QuantTerminal Pro OMS tools for MCP clients"
+        prog="quantterminal-oms-mcp", description="WickXC OMS tools for MCP clients"
     )
     parser.add_argument("--url", default=os.environ.get("QT_OMS_URL", DEFAULT_URL))
     parser.add_argument(

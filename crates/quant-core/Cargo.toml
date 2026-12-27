@@ -1,6 +1,6 @@
 [package]
 name = "quant-core"
-description = "QuantTerminal Pro computation core: canonical primitives, Arrow/Parquet columnar layer, indicators and quant validation (native + WASM)"
+description = "WickXC computation core: canonical primitives, Arrow/Parquet columnar layer, indicators and quant validation (native + WASM)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,4 +1,4 @@
-"""QuantTerminal Pro Rust core (quant-core) compiled as a Python extension.
+"""WickXC Rust core (quant-core) compiled as a Python extension.
 
 Series cross as Arrow arrays (anything with ``__arrow_c_array__``, e.g. ``pyarrow.Array``)
 without copying. Most callers want ``quantterminal.indicators`` and ``quantterminal.quant``,

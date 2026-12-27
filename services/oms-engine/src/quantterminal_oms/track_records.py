@@ -164,7 +164,7 @@ class TrackRecordSettings:
     challenge_ttl_s: int = 600
     flex_attempts: int = 10
     flex_wait_s: float = 3.0
-    user_agent: str = "QuantTerminal-OMS/0.1"
+    user_agent: str = "WickXC-OMS/0.1"
 
 
 class ChallengeIn(BaseModel):
@@ -211,7 +211,7 @@ def challenge_message(address: str, user_id: str, server: str, nonce: str, expir
     """
     expires = datetime.fromtimestamp(expires_at / 1000, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return (
-        "QuantTerminal track record verification\n"
+        "WickXC track record verification\n"
         f"Account: {address.lower()}\n"
         f"User: {user_id}\n"
         f"Server: {server}\n"

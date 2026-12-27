@@ -580,7 +580,7 @@ function Nothing({ sync, onRetry }: { sync: SyncState | null; onRetry: () => voi
         )
       }
     >
-      {sync === null ? 'Open QuantTerminal in the browser for live data, or import a release calendar (Parquet or CSV) here.' : `${reason ?? 'The sources did not answer'}. It tries again by itself.`}
+      {sync === null ? 'Open WickXC in the browser for live data, or import a release calendar (Parquet or CSV) here.' : `${reason ?? 'The sources did not answer'}. It tries again by itself.`}
     </EmptyState>
   );
 }
