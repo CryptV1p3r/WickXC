@@ -1,4 +1,4 @@
-Required Notice: Copyright © 2026 CryptV1p3r (https://github.com/CryptV1p3r/quantterminal-pro)
+Required Notice: Copyright © 2026 CryptV1p3r (https://github.com/CryptV1p3r/WickXC)
 
 # PolyForm Noncommercial License 1.0.0
 

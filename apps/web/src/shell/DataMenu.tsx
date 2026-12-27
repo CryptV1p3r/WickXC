@@ -177,7 +177,7 @@ export function DataPanel(props: DataPanelProps) {
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
             WickXC is free for noncommercial use:{' '}
-            <a className="text-accent hover:underline" href="https://github.com/CryptV1p3r/quantterminal-pro#license" target="_blank" rel="noreferrer">
+            <a className="text-accent hover:underline" href="https://github.com/CryptV1p3r/WickXC#license" target="_blank" rel="noreferrer">
               license and source code
             </a>
             . Charts by{' '}
