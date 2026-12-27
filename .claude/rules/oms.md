@@ -2,7 +2,7 @@
 paths:
   - "services/oms-engine/**"
   - "scripts/start.sh"
-  - "apps/web/src/{oms,trade}/**"
+  - "apps/web/src/{oms,trade,social,marketplace}/**"
 ---
 
 # Order management (OMS)
@@ -100,3 +100,16 @@ paths:
 * dYdX daemon: the key store file is shared with the `keys` commands, so a change goes through its lock file and reads the file again first.
 * Packages: `overrides` in `pnpm-workspace.yaml` replace old versions that the dYdX client pins. Before you change one, sign the same
   transaction with both versions and compare the bytes: a test against the fake chain does not notice a wrong encoding.
+* Ledger: a call takes its numbers from the bracket, never from the author; at most one call per bracket, only before or
+  as it fills (`[social] max_fill_age_s`); append-only by SQLite triggers (no edit, delete or hide). The stop it shows is the one in
+  force, only gets nearer from then on, and is the risk that its R is measured by.
+* Ledger check in the browser (`src/social/ledgerCheck.ts`): the entries, the feed against the entries, and the last entry this browser
+  verified, so a ledger that was cut does not pass.
+* Track records: a record is its owner's (and the administrator's) to read until the owner links it to a listing. Return, P&L and the
+  other measures come only from a source that gives the P&L of each point (Hyperliquid); a record of balances alone (Binance, IBKR)
+  states the balances and the period.
+* Copy router: mirrors only brackets on a listing's leader account that carry its module hash and that the module signalled itself: the
+  first one on its audited market and side within the bar in which it opens a position, by a run of the module on the server's closed bars
+  (`signals.py`). Without current bars of the audit series nothing is copied. Live followers pass the graduation lock.
+* Paper record of a listing: the same brackets on simulated venues, open ones at the last price, each by its return on the amount traded;
+  the equity a creator declares only sizes copies.

@@ -95,3 +95,5 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
   pair (`EURUSDT`, or `1 / USDTTRY`). Binance lists symbols outside `A-Z0-9` (a Chinese-named
   pair in 2025); the stream client rejects them, so the list leaves them out (and halted or
   spot-disabled pairs), and Hyperliquid coins outside `[a-z0-9]:` + `[A-Za-z0-9]`.
+* Live connections rotate before Binance's 24-hour limit and on `serverShutdown` (make-before-break), back off with equal
+  jitter and respect 5 messages/s and 1,024 streams per socket; Hyperliquid gets `{"method":"ping"}` every 50 s.

@@ -3,7 +3,7 @@ paths:
   - "apps/desktop/**"
   - "apps/web/src/data/snapshot.ts"
   - "apps/web/public/icons/**"
-  - "apps/web/src/shell/appIcon.test.ts"
+  - "apps/web/src/shell/{icons.tsx,appIcon.test.ts}"
 ---
 
 # Desktop shell and app icon
