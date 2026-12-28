@@ -9,9 +9,9 @@ falsifiable. Read `schemas/README.md` first.
 
 ## How to verify
 
-1. Run `bash scripts/verify.sh`. If a gate fails, re-run only that gate while fixing, then the
-   whole script once at the end. Report the exact command and output; never summarize a failure
-   as a pass.
+1. Run the gates that your task touches (the commands are in `CLAUDE.md` and `scripts/verify.sh`), and after a failure
+   only the failing one. Run the whole `bash scripts/verify.sh` when you are asked to: the session that made the change
+   does that itself. Report the exact command and output; never summarize a failure as a pass.
 2. Cross-language behaviour is pinned by `schemas/conformance/*.json`. Every new rule needs
    valid, invalid (exact `{code, field}` list) and malformed cases, and must pass in Rust, TS
    and Python without per-language exceptions.

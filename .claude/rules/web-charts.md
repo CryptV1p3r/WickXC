@@ -1,6 +1,6 @@
 ---
 paths:
-  - "apps/web/src/{chart,drawings,indicators,workspace,alerts,trade,sessions,replay,tester,live,scripts,shell}/**"
+  - "apps/web/src/{chart,drawings,indicators,workspace,alerts,trade,sessions,replay,tester,live,scripts,shell,agent}/**"
   - "apps/web/src/App.tsx"
 ---
 

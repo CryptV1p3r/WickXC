@@ -41,3 +41,5 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
   and price alerts never follow them.
 * An edit that does not fit a document is dropped and answered with the protocol's "permission denied" message; `onRefused` (`src/collab/refused.ts`)
   hears it and the panel says that the room or the workspace is full. The connection takes no more edits after that one, a new one does.
+* Chart rooms: the server enforces `view` and `co-edit` (a viewer's updates are dropped) and announces who lost a room, so the others end
+  their direct links; comments are written through REST so the author is the token's user.

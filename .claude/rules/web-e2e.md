@@ -21,3 +21,4 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
   silently. Keep what it records on `window`.
 * E2E on a phone: a box goes on rolling after `drag`, and Chrome takes a tap in that time to stop it and sends no click. Wait for the
   box's `scrollend` before the next tap (`fundamentals.spec.ts`).
+* Playwright screenshots land in `apps/web/e2e/screenshots/` (`QT_SCREENSHOT_DIR`).
