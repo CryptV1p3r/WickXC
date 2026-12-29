@@ -115,28 +115,28 @@ describe('the calendar’s server', () => {
     });
     // Every name is one that an indicator waits for, and every indicator of the office finds its dates.
     const titles = [...new Set(BLS_RELEASES.map((r) => r.title))];
-    for (const i of INDICATORS) if (i.release?.office === 'bls') expect(titles.filter((t) => i.release?.title.test(t)), i.id).toHaveLength(1);
-    expect(titles.every((t) => INDICATORS.some((i) => i.release?.office === 'bls' && i.release.title.test(t)))).toBe(true);
+    for (const i of INDICATORS) if (i.release.office === 'bls') expect(titles.filter((t) => i.release.title.test(t)), i.id).toHaveLength(1);
+    expect(titles.every((t) => INDICATORS.some((i) => i.release.office === 'bls' && i.release.title.test(t)))).toBe(true);
     expect(BLS_RELEASES.every((r) => [1, 2, 3, 4, 5].includes(new Date(r.ts).getUTCDay()))).toBe(true);
   });
 
   it('keeps an answer, asks a source no more often than it bears, and says why it failed', async () => {
     let fail = false;
-    const { feeds, asked, clock } = net({ ff_calendar: () => (fail ? new Response('Rate limited', { status: 429 }) : sample.WEEK) });
-    const first = await feeds.get('week');
+    const { feeds, asked, clock } = net({ indicator: () => (fail ? new Response('Rate limited', { status: 429 }) : sample.CENSUS) });
+    const first = await feeds.get('census');
     expect(first).toMatchObject({ at: NOW, error: null });
-    // Together, again, and with the wish for a newer one inside five minutes: one request.
-    clock.now += 60_000;
-    await Promise.all([feeds.get('week'), feeds.get('week', clock.now)]);
+    // Together, again, and with the wish for a newer one inside fifteen seconds: one request.
+    clock.now += 10_000;
+    await Promise.all([feeds.get('census'), feeds.get('census', clock.now)]);
     expect(asked).toHaveLength(1);
-    clock.now = NOW + 5 * 60_000;
-    expect((await feeds.get('week', clock.now)).at).toBe(clock.now);
+    clock.now = NOW + 15_000;
+    expect((await feeds.get('census', clock.now)).at).toBe(clock.now);
     expect(asked).toHaveLength(2);
 
     fail = true;
     clock.now += 10 * 60_000;
-    const old = await feeds.get('week', clock.now);
-    expect(old).toMatchObject({ at: NOW + 5 * 60_000, error: 'Forex Factory answered with an error (429)' });
+    const old = await feeds.get('census', clock.now);
+    expect(old).toMatchObject({ at: NOW + 15_000, error: 'US Census Bureau answered with an error (429)' });
     expect(old.value).toEqual(first.value);
 
     // However it is asked, never above the day's allowance.
@@ -144,9 +144,9 @@ describe('the calendar’s server', () => {
     for (let i = 0; i < 400; i += 1) {
       clock.now += 5 * 60_000 - (i % 2);
       if (clock.now > NOW + 23 * 3_600_000) break;
-      await feeds.get('week', clock.now);
+      await feeds.get('census', clock.now);
     }
-    expect(asked.length).toBe(mannersOf('week').perDay);
+    expect(asked.length).toBe(mannersOf('census').perDay);
   });
 
   it('says that a source could not be reached when it never answered', async () => {
@@ -192,17 +192,17 @@ describe('the calendar’s server', () => {
   });
 
   it('serves its feeds and no other address', async () => {
-    const { feeds, asked } = net({ ff_calendar: () => sample.WEEK });
+    const { feeds, asked } = net({ indicator: () => sample.CENSUS });
     const serve = serveCalendar(feeds);
     const ask = (url: string, method = 'GET') =>
       new Promise<string | null>((resolve) => {
         const res = { setHeader: () => undefined, end: (body: string) => resolve(body) };
         serve({ url, method } as never, res as never, () => resolve(null));
       });
-    expect(JSON.parse((await ask('/calendar/week.json')) ?? '')).toMatchObject({ at: NOW, error: null });
-    expect(await Promise.all(['/calendar/nothing.json', '/calendar/week.json?url=https://example.com', '/calendar/../week.json', '/ishares/sp500.csv'].map((u) => ask(u)))).toEqual([null, null, null, null]);
-    expect(await ask('/calendar/week.json', 'POST')).toBeNull();
+    expect(JSON.parse((await ask('/calendar/census.json')) ?? '')).toMatchObject({ at: NOW, error: null });
+    expect(await Promise.all(['/calendar/nothing.json', '/calendar/week.json', '/calendar/census.json?url=https://example.com', '/calendar/../census.json', '/ishares/sp500.csv'].map((u) => ask(u)))).toEqual([null, null, null, null, null]);
+    expect(await ask('/calendar/census.json', 'POST')).toBeNull();
     expect(asked).toHaveLength(1);
-    expect(CALENDAR_FEEDS).toHaveLength(35);
+    expect(CALENDAR_FEEDS).toHaveLength(34);
   });
 });

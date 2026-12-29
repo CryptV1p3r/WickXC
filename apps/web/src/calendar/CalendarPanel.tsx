@@ -13,7 +13,7 @@ import { EMPTY_ACTION, EmptyState } from '../ui/EmptyState.tsx';
 import { formatTime } from '../ui/format.ts';
 import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, Popover, PopoverContent, PopoverTrigger, Tip } from '../ui/primitives.tsx';
 import { Segments } from '../ui/Segments.tsx';
-import { eventIndicator, isLive, readingOf, WEEK_SOURCE } from './events.ts';
+import { eventIndicator, isLive, readingOf } from './events.ts';
 import { HistoryChart } from './HistoryChart.tsx';
 import { CATEGORIES, type Category } from './indicators.ts';
 import { IMPORTANCE_COLORS, IMPORTANCE_LABELS, surprise } from './markers.ts';
@@ -38,8 +38,10 @@ const TOOL = 'flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-panel-raised 
 const CHOSEN = 'bg-edge-strong text-ink hover:bg-edge-strong';
 const ARROW = 'grid size-7 shrink-0 place-items-center rounded-md text-ink-muted hover:bg-panel-hover hover:text-ink phone:size-10';
 
-/** One line per release from 600 px of width; below that the figures get a line of their own. */
-const ROW = 'grid w-full grid-cols-[44px_18px_14px_minmax(0,1fr)] items-center gap-x-2.5 px-3 @[600px]:grid-cols-[64px_44px_14px_minmax(0,1fr)_92px_84px_84px]';
+/** One line per release from 600 px of width; below that the figures get a line of their own. Only an imported file brings forecasts, and only then do they get a column. */
+const ROW = 'grid w-full grid-cols-[44px_18px_14px_minmax(0,1fr)] items-center gap-x-2.5 px-3';
+const COLUMNS = '@[600px]:grid-cols-[64px_44px_14px_minmax(0,1fr)_92px_84px]';
+const WITH_FORECAST = '@[600px]:grid-cols-[64px_44px_14px_minmax(0,1fr)_92px_84px_84px]';
 
 const IMPORTANCE = [
   { id: '1', label: 'All' },
@@ -59,7 +61,7 @@ function useNow(next: number | null): number {
 }
 
 /**
- * The economic calendar: a week of releases with their actual, forecast and previous figures. It
+ * The economic calendar: a week of releases with their actual and previous figures. It
  * fills itself from public sources (`sync.ts`); a file can still be imported beside them.
  */
 export function CalendarPanel({ calendar, store, timeZone, onTimeZone, hours12, onWritten }: CalendarPanelProps) {
@@ -108,9 +110,10 @@ export function CalendarPanel({ calendar, store, timeZone, onTimeZone, hours12, 
     return (Object.keys(CATEGORIES) as Category[]).filter((c) => present.has(c) || settings.categories.includes(c));
   }, [events, settings.categories]);
 
+  const forecasts = useMemo(() => (events ?? []).some((e) => e.forecast !== null), [events]);
   const clock = (ms: number) => clockText(partsAt(ms, timeZone), hours12);
   const body = () => {
-    if (filled) return days.map((d) => <DayBlock key={d.day} {...d} today={today} now={now} clock={clock} unfolded={unfolded} onUnfold={(id) => setUnfolded(id === unfolded ? null : id)} />);
+    if (filled) return days.map((d) => <DayBlock key={d.day} {...d} today={today} now={now} clock={clock} forecasts={forecasts} unfolded={unfolded} onUnfold={(id) => setUnfolded(id === unfolded ? null : id)} />);
     if (events === null || (events.length === 0 && sync?.running === true)) return <Loading error={calendar.error} />;
     if (events.length === 0) return <Nothing sync={sync} onRetry={refresh} />;
     if (weekDays(events, monday, timeZone).some((d) => d.events.length > 0)) {
@@ -215,17 +218,17 @@ export function CalendarPanel({ calendar, store, timeZone, onTimeZone, hours12, 
 
       <div ref={list} data-testid="calendar-list" data-count={count} className="tnum relative min-h-0 flex-1 overflow-y-auto">
         {filled && (
-          <div aria-hidden="true" className={cn(ROW, 'sticky top-0 z-[2] hidden h-8 bg-panel text-ink-faint @[600px]:grid')}>
+          <div aria-hidden="true" className={cn(ROW, forecasts ? WITH_FORECAST : COLUMNS, 'sticky top-0 z-[2] hidden h-8 bg-panel text-ink-faint @[600px]:grid')}>
             <span>Time</span>
             <span className="col-span-3">Event</span>
             <span className="text-right">Actual</span>
-            <span className="text-right">Forecast</span>
+            {forecasts && <span className="text-right">Forecast</span>}
             <span className="text-right">Previous</span>
           </div>
         )}
         {body()}
         <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 pt-4 pb-5 text-ink-faint">
-          <p className="min-w-[240px] flex-1 leading-relaxed">Forecasts and this week’s events come from Forex Factory, actual figures and later dates from the offices that publish them.</p>
+          <p className="min-w-[240px] flex-1 leading-relaxed">Dates and figures come from the statistical offices and central banks that publish them.</p>
           <MarketImport
             store={store}
             label="Import a file"
@@ -247,11 +250,13 @@ interface DayBlockProps extends Day {
   today: string;
   now: number;
   clock: (ms: number) => string;
+  /** There is a column for forecasts. */
+  forecasts: boolean;
   unfolded: string | null;
   onUnfold: (id: string) => void;
 }
 
-function DayBlock({ day, events, today, now, clock, unfolded, onUnfold }: DayBlockProps) {
+function DayBlock({ day, events, today, now, clock, forecasts, unfolded, onUnfold }: DayBlockProps) {
   const isToday = day === today;
   /** The first event still to come today: the line of the present moment lies above it. */
   const coming = events.findIndex((e) => e.ts > now && !isHoliday(e));
@@ -267,7 +272,7 @@ function DayBlock({ day, events, today, now, clock, unfolded, onUnfold }: DayBlo
         {events.map((e, i) => (
           <li key={e.event_id}>
             {i === coming && line}
-            <Row event={e} first={events[i - 1]?.ts !== e.ts || i === coming || isHoliday(e)} now={now} clock={clock} open={unfolded === e.event_id} onOpen={() => onUnfold(e.event_id)} />
+            <Row event={e} first={events[i - 1]?.ts !== e.ts || i === coming || isHoliday(e)} now={now} clock={clock} forecasts={forecasts} open={unfolded === e.event_id} onOpen={() => onUnfold(e.event_id)} />
           </li>
         ))}
         {coming < 0 && line !== false && <li>{line}</li>}
@@ -297,6 +302,7 @@ interface RowProps {
   first: boolean;
   now: number;
   clock: (ms: number) => string;
+  forecasts: boolean;
   open: boolean;
   onOpen: () => void;
 }
@@ -304,7 +310,7 @@ interface RowProps {
 /** A figure is awaited from its release until the office has it; after a day it is no longer about to come. */
 const AWAITED_MS = 86_400_000;
 
-function Row({ event, first, now, clock, open, onOpen }: RowProps) {
+function Row({ event, first, now, clock, forecasts, open, onOpen }: RowProps) {
   const holiday = isHoliday(event);
   const past = !holiday && event.ts <= now;
   const awaited = past && event.actual === null && now - event.ts < AWAITED_MS && eventIndicator(event)?.series !== undefined;
@@ -319,7 +325,7 @@ function Row({ event, first, now, clock, open, onOpen }: RowProps) {
         data-utc={formatTime(event.ts)}
         data-country={event.country}
         aria-expanded={open}
-        className={cn(ROW, 'min-h-8 py-1 text-left hover:bg-panel-raised', open && 'bg-panel-raised')}
+        className={cn(ROW, forecasts ? WITH_FORECAST : COLUMNS, 'min-h-8 py-1 text-left hover:bg-panel-raised', open && 'bg-panel-raised')}
         onClick={onOpen}
       >
         <span className={cn(first ? 'text-ink-muted' : 'opacity-0')}>{holiday ? 'All day' : clock(event.ts)}</span>
@@ -329,7 +335,7 @@ function Row({ event, first, now, clock, open, onOpen }: RowProps) {
         </span>
         <Importance level={event.importance} />
         <span className={cn('py-px leading-snug', past ? 'text-ink-muted' : 'text-ink')}>{event.name}</span>
-        <span className={silent && !awaited ? 'hidden' : 'col-span-2 col-start-3 grid grid-cols-3 gap-x-2.5 pt-0.5 @[600px]:contents'}>
+        <span className={silent && !awaited ? 'hidden' : cn('col-span-2 col-start-3 grid gap-x-2.5 pt-0.5 @[600px]:contents', forecasts ? 'grid-cols-3' : 'grid-cols-2')}>
           <Figure label="Actual" testId="actual">
             {awaited ? (
               <span className="animate-pulse text-ink-faint" title="Waiting for the figure">
@@ -342,15 +348,17 @@ function Row({ event, first, now, clock, open, onOpen }: RowProps) {
               </span>
             )}
           </Figure>
-          <Figure label="Forecast" testId="forecast">
-            {eventFigure(event, event.forecast)}
-          </Figure>
+          {forecasts && (
+            <Figure label="Forecast" testId="forecast">
+              {eventFigure(event, event.forecast)}
+            </Figure>
+          )}
           <Figure label="Previous" testId="previous">
             {eventFigure(event, event.previous)}
           </Figure>
         </span>
       </button>
-      {open && <Details event={event} past={past} />}
+      {open && <Details event={event} />}
     </>
   );
 }
@@ -380,21 +388,17 @@ function Importance({ level }: { level: 1 | 2 | 3 }) {
 const HISTORY = 18;
 
 /** What an event measures, how it came out, and the figures before it. */
-function Details({ event, past }: { event: MacroEvent; past: boolean }) {
+function Details({ event }: { event: MacroEvent }) {
   const indicator = eventIndicator(event);
   const { period, points } = readingOf(knownOf(marketFeeds), event);
-  const office: Office | null = indicator?.series !== undefined ? officeOf(indicator.series.feed) : (indicator?.release?.office ?? null);
+  const office: Office | null = indicator?.series !== undefined ? officeOf(indicator.series.feed) : (indicator?.release.office ?? null);
   const verdict = comparison(event);
-  const figures = event.forecast !== null || event.previous !== null || event.actual !== null;
   return (
     <div data-testid="calendar-details" className="flex flex-col gap-3 bg-panel-raised px-3 pt-1 pb-3.5 @[600px]:flex-row @[600px]:gap-6 @[600px]:pl-[86px]">
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 leading-relaxed">
         {indicator !== null && <p>{indicator.about}</p>}
         {verdict !== null && <p>{verdict}.</p>}
         {period !== null && indicator?.lag !== 'day' && <p className="text-ink-muted">Figure for {periodLabel(period)}.</p>}
-        {indicator?.series === undefined && isLive(event) && figures && (
-          <p className="text-ink-muted">{past ? 'No free source publishes this figure as it comes out, so the actual one stays empty.' : 'Forecast and previous figure only: no free source publishes the actual one as it comes out.'}</p>
-        )}
         <p className="text-ink-muted">
           {office !== null ? (
             <a href={OFFICES[office].site} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:text-ink hover:underline">
@@ -402,7 +406,7 @@ function Details({ event, past }: { event: MacroEvent; past: boolean }) {
               <ExternalLink className="size-3" />
             </a>
           ) : (
-            `Source: ${event.source === WEEK_SOURCE ? 'Forex Factory' : event.source}`
+            `Source: ${event.source}`
           )}
         </p>
       </div>
@@ -497,18 +501,13 @@ function Picks<T extends string>({ testId, icon, all, options, value, onChange }
   );
 }
 
-const SOURCES: readonly { name: string; of: (id: string) => boolean }[] = [
-  { name: 'Forex Factory', of: (id) => id === 'week' },
-  ...(Object.keys(OFFICES) as Office[]).map((office) => ({ name: OFFICES[office].name, of: (id: string) => id !== 'week' && officeOf(id as `dates-${Office}`) === office })),
-];
-
 /** When the sources were last read, one line each behind it. */
 function Status({ sync, clock, onRefresh }: { sync: SyncState | null; clock: (ms: number) => string; onRefresh: () => void }) {
   if (sync === null) return null;
-  const rows = SOURCES.map(({ name, of }) => {
-    const mine = sync.sources.filter((s) => of(s.id));
+  const rows = (Object.keys(OFFICES) as Office[]).map((office) => {
+    const mine = sync.sources.filter((s) => officeOf(s.id) === office);
     const times = mine.flatMap((s) => (s.at === null ? [] : [s.at]));
-    return { name, at: times.length === 0 ? null : Math.max(...times), error: mine.find((s) => s.error !== null)?.error ?? null };
+    return { name: OFFICES[office].name, at: times.length === 0 ? null : Math.max(...times), error: mine.find((s) => s.error !== null)?.error ?? null };
   });
   const latest = rows.reduce<number | null>((best, r) => (r.at !== null && (best === null || r.at > best) ? r.at : best), null);
   const failed = rows.filter((r) => r.error !== null).length + (sync.lake === null ? 0 : 1);
@@ -561,7 +560,7 @@ function Loading({ error }: { error: string | null }) {
 
 /** No event at all: the sources could not be reached, or the page has no server that asks them. */
 function Nothing({ sync, onRetry }: { sync: SyncState | null; onRetry: () => void }) {
-  const reason = sync?.sources.find((s) => s.id === 'week')?.error?.replace(/^Economic calendar: /, '');
+  const reason = sync?.sources.find((s) => s.error !== null)?.error?.replace(/^Economic calendar: /, '');
   return (
     <EmptyState
       icon={CloudOff}

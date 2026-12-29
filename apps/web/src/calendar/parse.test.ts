@@ -16,22 +16,6 @@ describe('periods', () => {
   });
 });
 
-describe('the week', () => {
-  it('names the country whose release it is', () => {
-    const rows = parse.parseWeek(sample.WEEK);
-    expect(rows).toHaveLength(8);
-    expect(rows[0]).toEqual({ country: 'DE', title: 'Factory Orders m/m', ts: Date.UTC(2026, 11, 7, 7), impact: 1, holiday: false, forecast: '0.4%', previous: '-1.2%' });
-    expect(rows[2]).toMatchObject({ country: 'US', impact: 3, ts: Date.UTC(2026, 11, 10, 13, 30) });
-    expect(rows[7]).toMatchObject({ country: 'JP', holiday: true });
-  });
-
-  it('refuses anything else', () => {
-    expect(() => parse.parseWeek('<html>Request denied</html>')).toThrow('sent something other than a calendar');
-    expect(() => parse.parseWeek('[]')).toThrow('sent an empty calendar');
-    expect(() => parse.parseWeek('[{"title":"CPI","country":"USD"}]')).toThrow('sent a calendar without dates');
-  });
-});
-
 describe('published figures', () => {
   it('reads BLS series without yearly averages and missing months', () => {
     const out = parse.parseBls(sample.blsBody(35));

@@ -82,6 +82,7 @@ interface Stored {
 export interface FeedCache {
   get(key: string): Promise<Stored | null>;
   set(key: string, stored: Stored): Promise<void>;
+  delete(key: string): Promise<void>;
 }
 
 export interface FeedDeps {
@@ -157,6 +158,12 @@ export class MarketFeeds {
       .catch(() => undefined);
     this.restored.set(feed.key, run);
     return run;
+  }
+
+  /** Takes the answer kept under `key` off this device. */
+  forget(key: string): Promise<void> {
+    this.states.delete(key);
+    return this.deps.cache.delete(key).catch(() => undefined);
   }
 
   private async load(feed: Feed<unknown>, force: boolean): Promise<void> {
@@ -246,6 +253,9 @@ export function deviceCache(): FeedCache {
     get: async (key) => ((await settled((await store('readonly')).get(key))) as Stored | undefined) ?? null,
     set: async (key, stored) => {
       await settled((await store('readwrite')).put(stored, key));
+    },
+    delete: async (key) => {
+      await settled((await store('readwrite')).delete(key));
     },
   };
 }

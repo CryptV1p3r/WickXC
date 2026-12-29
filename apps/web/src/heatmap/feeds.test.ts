@@ -10,7 +10,7 @@ const feed = (key: string, source: Feed<string>['source'] = 'coingecko', ttlMs =
 /** Feeds on a clock that only `sleep` and `advance` move, with answers given per request. */
 function setup(answer: (url: string, count: number) => Response | Error = () => new Response('ok')) {
   const kept = new Map<string, { at: number; value: unknown }>();
-  const cache: FeedCache = { get: async (key) => kept.get(key) ?? null, set: async (key, stored) => void kept.set(key, stored) };
+  const cache: FeedCache = { get: async (key) => kept.get(key) ?? null, set: async (key, stored) => void kept.set(key, stored), delete: async (key) => void kept.delete(key) };
   const asked: { url: string; at: number }[] = [];
   let clock = 1_000_000;
   const feeds = new MarketFeeds({

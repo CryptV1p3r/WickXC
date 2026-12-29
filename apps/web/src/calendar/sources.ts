@@ -72,7 +72,7 @@ export const ONS_SERIES = {
 } as const;
 
 /** Statistics Canada's vectors, asked for in one request. */
-export const STATCAN_VECTORS = [41690973, 2062811, 2062815, 65201210, 1446859483, 800450, 1230995983, 1230998135, 111955442, 87008984] as const;
+export const STATCAN_VECTORS = [41690973, 2062811, 2062815, 65201210, 1446859483, 800450, 1230995983, 1230998135, 87008984] as const;
 
 export type EurostatId = keyof typeof EUROSTAT_SERIES;
 export type OnsId = keyof typeof ONS_SERIES;
@@ -81,7 +81,7 @@ export type OnsId = keyof typeof ONS_SERIES;
 export type ValueFeed = 'bls' | 'bea' | 'census' | 'statcan' | 'fed' | 'ecb' | `eurostat-${EurostatId}` | `ons-${OnsId}`;
 /** A feed with the release dates of one office. */
 export type DateFeed = `dates-${Office}`;
-export type CalendarFeedId = 'week' | ValueFeed | DateFeed;
+export type CalendarFeedId = ValueFeed | DateFeed;
 
 /** What the app's server says of a feed: `at` is when its source was asked (`null` if it never answered), `error` why it could not be asked again since. */
 export interface FeedAnswer {
@@ -106,13 +106,10 @@ export interface Manners {
 const VALUES: Manners = { keepMs: 12 * HOUR, spacingMs: 15_000, perDay: 60 };
 const DATES: Manners = { keepMs: 24 * HOUR, spacingMs: 30 * MINUTE, perDay: 8 };
 
-/** The week changes by the hour, and its host refuses an address that asks more than twice in five minutes. */
-const WEEK: Manners = { keepMs: HOUR, spacingMs: 5 * MINUTE, perDay: 48 };
 /** The keyless API answers 25 requests a day. */
 const BLS: Manners = { keepMs: 12 * HOUR, spacingMs: 20_000, perDay: 22 };
 
 export function mannersOf(id: CalendarFeedId): Manners {
-  if (id === 'week') return WEEK;
   if (id === 'bls') return BLS;
   return id.startsWith('dates-') ? DATES : VALUES;
 }
@@ -128,6 +125,6 @@ export const VALUE_FEEDS: readonly ValueFeed[] = [
   ...(Object.keys(ONS_SERIES) as OnsId[]).map((id) => `ons-${id}` as const),
 ];
 export const DATE_FEEDS: readonly DateFeed[] = (Object.keys(OFFICES) as Office[]).map((office) => `dates-${office}` as const);
-export const CALENDAR_FEEDS: readonly CalendarFeedId[] = ['week', ...VALUE_FEEDS, ...DATE_FEEDS];
+export const CALENDAR_FEEDS: readonly CalendarFeedId[] = [...VALUE_FEEDS, ...DATE_FEEDS];
 
 export const officeOf = (feed: ValueFeed | DateFeed): Office => (feed.startsWith('dates-') ? feed.slice(6) : (feed.split('-')[0] ?? feed)) as Office;

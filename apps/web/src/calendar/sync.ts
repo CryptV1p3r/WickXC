@@ -1,6 +1,6 @@
 /**
- * Keeps the stored calendar up to date while the page is open: the week every hour, release dates
- * once a day, and an office's figures within seconds of the time it publishes them. What the sources
+ * Keeps the stored calendar up to date while the page is open: release dates once a day,
+ * and an office's figures within seconds of the time it publishes them. What the sources
  * answered goes through `plan` into the lake, so the calendar and the marks on the charts are there
  * before any source answers, and without a connection.
  */
@@ -8,8 +8,8 @@
 import type { MacroEvent, MarketStore } from '@quantterminal/sdk';
 
 import type { Feed, MarketFeeds } from '../heatmap/feeds.ts';
-import { plan, wakeAt, wanted, type Known } from './events.ts';
-import type { Published, Release, WeekRow } from './parse.ts';
+import { plan, wakeAt, wanted, withdraw, type Known } from './events.ts';
+import type { Published, Release } from './parse.ts';
 import { CALENDAR_FEEDS, DATE_FEEDS, mannersOf, officeOf, VALUE_FEEDS, type CalendarFeedId, type FeedAnswer, type ValueFeed } from './sources.ts';
 
 const SECOND = 1_000;
@@ -77,10 +77,17 @@ export interface SyncDeps {
 export function knownOf(feeds: Pick<MarketFeeds, 'read'>): Known {
   const value = (id: CalendarFeedId) => feeds.read(feedOf(id)).value?.value;
   return {
-    week: (value('week') as WeekRow[] | undefined) ?? null,
     releases: Object.fromEntries(DATE_FEEDS.flatMap((id) => (value(id) === undefined ? [] : [[officeOf(id), value(id) as Release[]]]))),
     values: Object.fromEntries(VALUE_FEEDS.flatMap((id) => (value(id) === undefined ? [] : [[id, value(id) as Record<string, Published>]]))),
   };
+}
+
+/** Takes what earlier versions kept of Forex Factory's export off this device: the events in the lake and the last answer. */
+export async function withdrawExport(store: SyncDeps['store'], feeds: Pick<MarketFeeds, 'forget'>): Promise<void> {
+  await feeds.forget('calendar:week');
+  const { write, remove } = withdraw(await store.macroEvents());
+  if (remove.length > 0) await store.removeMacroEvents(remove);
+  if (write.length > 0) await store.upsert('macro_events', write);
 }
 
 export class CalendarSync {
@@ -105,7 +112,7 @@ export class CalendarSync {
     this.callOff();
   }
 
-  /** Asks for whatever is due. `fresh` asks for the week and the awaited figures whatever their age. */
+  /** Asks for whatever is due. `fresh` asks for the release dates and the awaited figures whatever their age. */
   turn(fresh = false): Promise<void> {
     if (this.stopped) return Promise.resolve();
     this.turning ??= this.run(fresh)
@@ -139,12 +146,12 @@ export class CalendarSync {
       this.recalled = true;
       await this.merge();
     }
-    // Each group needs what the one before it brought: the events say which figures are awaited.
-    for (const group of [['week'], DATE_FEEDS, VALUE_FEEDS] as const) {
+    // The figures need the dates first: the events say which are awaited.
+    for (const group of [DATE_FEEDS, VALUE_FEEDS] as const) {
       const now = this.deps.now();
       const awaited = wanted(now, this.events);
       const asks = group.flatMap((id): [CalendarFeedId, number | null][] => {
-        if (fresh && (id === 'week' || awaited.has(id as ValueFeed))) return [[id, now]];
+        if (fresh && (group === DATE_FEEDS || awaited.has(id as ValueFeed))) return [[id, now]];
         const from = this.dueFrom(id, awaited);
         return from === null || (this.failures.get(id)?.until ?? 0) > now ? [] : [[id, from === 0 ? null : from]];
       });

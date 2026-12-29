@@ -25,7 +25,6 @@ import {
   parseOnsDates,
   parseStatcan,
   parseStatcanDates,
-  parseWeek,
   SourceError,
   type Published,
   type Release,
@@ -229,11 +228,6 @@ const DATES: Record<Office, (http: Http, now: number) => Promise<Release[]>> = {
 };
 
 async function load(id: CalendarFeedId, fetch: Fetch, now: number, files: Map<string, { modified: string; body: string }>): Promise<unknown> {
-  if (id === 'week') {
-    const http = new Http(fetch, 'Forex Factory', files);
-    const body = await http.text('https://nfs.faireconomy.media/ff_calendar_thisweek.json');
-    return http.read(() => parseWeek(body));
-  }
   const office = officeOf(id);
   const http = new Http(fetch, OFFICES[office].name, files);
   if (!id.startsWith('dates-')) return values(id as ValueFeed, http, now);
@@ -274,7 +268,7 @@ export class CalendarFeeds {
   }
 
   private async ask(id: CalendarFeedId): Promise<FeedAnswer> {
-    const lane = id === 'week' ? id : officeOf(id);
+    const lane = officeOf(id);
     const turn = (this.lanes.get(lane) ?? Promise.resolve()).then(() => load(id, this.fetch, this.now(), this.files));
     this.lanes.set(
       lane,

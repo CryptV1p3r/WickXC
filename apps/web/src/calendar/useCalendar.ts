@@ -7,7 +7,7 @@ import type { ChartMarker } from '../chart/ChartPane.tsx';
 import { marketFeeds } from '../heatmap/feeds.ts';
 import { desktopShell } from '../pwa.ts';
 import { eventMarkers } from './markers.ts';
-import { CalendarSync, type SyncState } from './sync.ts';
+import { CalendarSync, withdrawExport, type SyncState } from './sync.ts';
 import { eventCategory, filterEvents, loadSettings, saveSettings, type CalendarSettings } from './view.ts';
 
 const NO_EVENTS: readonly MacroEvent[] = [];
@@ -37,6 +37,8 @@ export function useCalendar(store: MarketStore | null, version: number, onWritte
   const [error, setError] = useState<string | null>(null);
   const [sync, setSync] = useState<SyncState | null>(null);
   const [opened, setOpened] = useState(false);
+  /** The store once it holds nothing of Forex Factory any more: only then is it read. */
+  const [clean, setClean] = useState<MarketStore | null>(null);
   const running = useRef<CalendarSync | null>(null);
   const written = useRef(onWritten);
   written.current = onWritten;
@@ -44,9 +46,21 @@ export function useCalendar(store: MarketStore | null, version: number, onWritte
   const wanted = opened || settings.onCharts;
 
   useEffect(() => {
-    if (store === null || !wanted) return;
+    if (store === null) return;
     let current = true;
-    store.macroEvents().then(
+    withdrawExport(store, marketFeeds).then(
+      () => current && setClean(store),
+      (reason: unknown) => current && setError(reason instanceof Error ? reason.message : String(reason)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [store]);
+
+  useEffect(() => {
+    if (clean === null || !wanted) return;
+    let current = true;
+    clean.macroEvents().then(
       (list) => {
         if (!current) return;
         setEvents(list);
@@ -57,12 +71,12 @@ export function useCalendar(store: MarketStore | null, version: number, onWritte
     return () => {
       current = false;
     };
-  }, [store, version, wanted]);
+  }, [clean, version, wanted]);
 
   useEffect(() => {
-    if (store === null || !live) return;
+    if (clean === null || !live) return;
     const calendar = new CalendarSync({
-      store,
+      store: clean,
       feeds: marketFeeds,
       now: Date.now,
       later: (turn, ms) => {
@@ -86,7 +100,7 @@ export function useCalendar(store: MarketStore | null, version: number, onWritte
       calendar.stop();
       running.current = null;
     };
-  }, [store, live]);
+  }, [clean, live]);
 
   const change = useCallback((patch: Partial<CalendarSettings>) => {
     setSettings((s) => {

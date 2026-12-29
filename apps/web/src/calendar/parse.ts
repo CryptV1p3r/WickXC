@@ -1,6 +1,6 @@
 /**
- * Reads what the calendar's sources send into three shapes: the week's events, release dates, and
- * published figures by period. The app's server runs these before it hands an answer on, so a source
+ * Reads what the calendar's sources send into two shapes: release dates, and published figures by
+ * period. The app's server runs these before it hands an answer on, so a source
  * that sends something else is an error there and never a wrong number here.
  */
 
@@ -28,17 +28,6 @@ export interface Release {
   ts: number;
   /** The period its figures are for, when the calendar says so. */
   period: string | null;
-}
-
-/** An event of the week, as the export has it. */
-export interface WeekRow {
-  country: string;
-  title: string;
-  ts: number;
-  impact: 1 | 2 | 3;
-  holiday: boolean;
-  forecast: string;
-  previous: string;
 }
 
 export class SourceError extends Error {
@@ -102,29 +91,6 @@ export function periodBefore(period: string, steps: number): string | null {
 }
 
 const inOrder = (points: Point[]): Point[] => points.sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0));
-
-// -- the week --------------------------------------------------------------------------------------
-
-/** The export names a currency; the calendar shows whose release it is. */
-const COUNTRIES: Record<string, string> = { USD: 'US', EUR: 'EU', GBP: 'UK', JPY: 'JP', AUD: 'AU', NZD: 'NZ', CAD: 'CA', CHF: 'CH', CNY: 'CN' };
-/** Releases of a euro member carry its name in the title. */
-const MEMBERS: Record<string, string> = { German: 'DE', French: 'FR', Italian: 'IT', Spanish: 'ES' };
-const IMPACT: Record<string, 1 | 2 | 3> = { Low: 1, Medium: 2, High: 3, Holiday: 1 };
-
-/** Forex Factory's weekly export: this week's events with forecasts and previous figures, without actual ones. */
-export function parseWeek(body: string): WeekRow[] {
-  const rows = list(json(body, 'a calendar')).map((raw): WeekRow => {
-    const e = record(raw);
-    const [ts, currency, impact] = [Date.parse(text(e.date)), text(e.country), text(e.impact)];
-    let title = text(e.title).trim();
-    if (!Number.isFinite(ts) || title === '' || currency === '') return refuse('sent a calendar without dates');
-    const member = currency === 'EUR' ? (/^(German|French|Italian|Spanish) /.exec(title)?.[1] ?? null) : null;
-    if (member !== null) title = title.slice(member.length + 1);
-    const country = member === null ? (COUNTRIES[currency] ?? (/^[A-Z]{3}$/.test(currency) ? currency : 'WW')) : (MEMBERS[member] ?? 'EU');
-    return { country, title, ts, impact: IMPACT[impact] ?? 1, holiday: impact === 'Holiday', forecast: text(e.forecast).trim(), previous: text(e.previous).trim() };
-  });
-  return rows.length === 0 ? refuse('sent an empty calendar') : rows;
-}
 
 // -- figures ---------------------------------------------------------------------------------------
 

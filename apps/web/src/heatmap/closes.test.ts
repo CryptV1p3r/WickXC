@@ -72,7 +72,7 @@ describe('closingChange', () => {
 describe('ClosesStore', () => {
   const memoryCache = (): FeedCache & { kept: Map<string, { at: number; value: unknown }> } => {
     const kept = new Map<string, { at: number; value: unknown }>();
-    return { kept, get: async (key) => kept.get(key) ?? null, set: async (key, stored) => void kept.set(key, stored) };
+    return { kept, get: async (key) => kept.get(key) ?? null, set: async (key, stored) => void kept.set(key, stored), delete: async (key) => void kept.delete(key) };
   };
 
   it('continues with the sessions of the last visit', async () => {
@@ -88,7 +88,7 @@ describe('ClosesStore', () => {
   });
 
   it('works without a cache', async () => {
-    const store = new ClosesStore({ get: () => Promise.reject(new Error('private window')), set: () => Promise.reject(new Error('private window')) });
+    const store = new ClosesStore({ get: () => Promise.reject(new Error('private window')), set: () => Promise.reject(new Error('private window')), delete: async () => undefined });
     await store.add([fund(MONDAY, [['AAPL', 101, 10]])]);
     expect(store.sessions()).toHaveLength(1);
   });
