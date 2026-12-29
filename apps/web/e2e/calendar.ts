@@ -55,6 +55,8 @@ const DATES: Partial<Record<Office, Release[]>> = {
   fed: [release('fed', 'FOMC Meeting', '2026-12-09T14:00', null), release('fed', 'FOMC Press Conference', '2026-12-09T14:30', null)],
   ecb: [release('ecb', 'Monetary policy decision', '2026-12-10T08:15', null)],
   ons: [release('ons', 'GDP monthly estimate, UK: October 2026', '2026-12-10T02:00', '2026-10'), release('ons', 'UK trade: October 2026', '2026-12-10T02:00', '2026-10')],
+  boe: [release('boe', 'Interest rate decision', '2027-01-22T07:00', null)],
+  boj: [release('boj', 'Interest rate decision', '2027-01-21T22:00', null)],
   eurostat: [release('eurostat', 'Flash estimate inflation euro area', '2027-01-07T05:00', '2026-12')],
 };
 

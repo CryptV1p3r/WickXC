@@ -2,7 +2,7 @@
  * When the US Bureau of Labor Statistics publishes, as announced on its schedule for 2027
  * (https://www.bls.gov/schedule/2027/home.htm, last changed on 9 November 2026). Its website asks
  * programs to stay away, so nothing here ever loads it: the dates of a new year are typed in when
- * they are announced, each autumn. A date that moves is put right by the week's export when its week comes.
+ * they are announced, each autumn. A date that moves has to be put right here.
  */
 
 import { zonedTime } from '../shell/zonedTime.ts';
@@ -22,6 +22,3 @@ const SCHEDULE: readonly (readonly [title: string, clock: string, first: string,
 export const BLS_RELEASES: readonly Release[] = SCHEDULE.flatMap(([title, clock, first, dates]) =>
   dates.split(' ').map((date, i): Release => ({ office: 'bls', title, ts: zonedTime(`${date}T${clock}`, 'America/New_York') ?? Number.NaN, period: periodBefore(first, -i) })),
 ).sort((a, b) => a.ts - b.ts);
-
-/** The last day the schedule knows of: from then on it says so instead of showing nothing. */
-export const BLS_KNOWN_UNTIL = BLS_RELEASES.at(-1)?.ts ?? 0;

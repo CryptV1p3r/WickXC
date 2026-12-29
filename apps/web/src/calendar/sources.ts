@@ -6,7 +6,7 @@
  */
 
 /** Who publishes a figure. */
-export type Office = 'bls' | 'bea' | 'census' | 'fed' | 'eurostat' | 'ecb' | 'ons' | 'statcan';
+export type Office = 'bls' | 'bea' | 'census' | 'fed' | 'eurostat' | 'ecb' | 'ons' | 'statcan' | 'boe' | 'boc' | 'boj' | 'rba' | 'snb';
 
 export const OFFICES: Record<Office, { name: string; site: string }> = {
   bls: { name: 'US Bureau of Labor Statistics', site: 'https://www.bls.gov/' },
@@ -17,6 +17,11 @@ export const OFFICES: Record<Office, { name: string; site: string }> = {
   ecb: { name: 'European Central Bank', site: 'https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html' },
   ons: { name: 'UK Office for National Statistics', site: 'https://www.ons.gov.uk/releasecalendar' },
   statcan: { name: 'Statistics Canada', site: 'https://www150.statcan.gc.ca/n1/dai-quo/index-eng.htm' },
+  boe: { name: 'Bank of England', site: 'https://www.bankofengland.co.uk/monetary-policy/' },
+  boc: { name: 'Bank of Canada', site: 'https://www.bankofcanada.ca/' },
+  boj: { name: 'Bank of Japan', site: 'https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm' },
+  rba: { name: 'Reserve Bank of Australia', site: 'https://www.rba.gov.au/monetary-policy/int-rate-decisions/' },
+  snb: { name: 'Swiss National Bank', site: 'https://www.snb.ch/en/services-events/digital-services/event-schedule' },
 };
 
 /** BLS series, asked for in one request (the keyless API takes 25 at a time). */

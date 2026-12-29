@@ -8,7 +8,8 @@
 import type { Connect } from 'vite';
 
 import { Http, sendJson, type Fetch } from './feedHttp.ts';
-import { BLS_KNOWN_UNTIL, BLS_RELEASES } from './src/calendar/blsSchedule.ts';
+import { BANK_RELEASES, FOMC } from './src/calendar/bankSchedule.ts';
+import { BLS_RELEASES } from './src/calendar/blsSchedule.ts';
 import {
   parseBea,
   parseBeaDates,
@@ -190,9 +191,22 @@ async function values(id: ValueFeed, http: Http, now: number): Promise<Record<st
   return load(http, now);
 }
 
+/** A schedule that comes with the app. Past its last day it says so instead of showing nothing. */
+const typed = (office: Office, releases: readonly Release[]) => async (_http: Http, now: number): Promise<Release[]> => {
+  const until = Math.max(0, ...releases.map((r) => r.ts));
+  if (now > until) throw new SourceError(`${OFFICES[office].name}: this version does not know the dates after ${day(until)}`);
+  return [...releases];
+};
+const bank = (office: Office) => typed(office, BANK_RELEASES[office] ?? []);
+
 const DATES: Record<Office, (http: Http, now: number) => Promise<Release[]>> = {
-  // The BLS's website asks programs to stay away; its schedule comes with the app.
-  bls: (_http, now) => (now > BLS_KNOWN_UNTIL ? Promise.reject(new SourceError(`${OFFICES.bls.name}: this version does not know the dates after ${day(BLS_KNOWN_UNTIL)}`)) : Promise.resolve([...BLS_RELEASES])),
+  // The BLS's website asks programs to stay away.
+  bls: typed('bls', BLS_RELEASES),
+  boe: bank('boe'),
+  boc: bank('boc'),
+  boj: bank('boj'),
+  rba: bank('rba'),
+  snb: bank('snb'),
   bea: async (http) => {
     const body = await http.text('https://apps.bea.gov/API/signup/release_dates.json');
     return http.read(() => parseBeaDates(body));
@@ -203,7 +217,10 @@ const DATES: Record<Office, (http: Http, now: number) => Promise<Release[]>> = {
   },
   fed: async (http) => {
     const body = await http.text('https://www.federalreserve.gov/json/calendar.json');
-    return http.read(() => parseFedDates(body));
+    const listed = http.read(() => parseFedDates(body));
+    // It lists a year's meetings only shortly before they begin.
+    const last = Math.max(0, ...listed.filter((r) => r.title === FOMC).map((r) => r.ts));
+    return [...listed, ...(BANK_RELEASES.fed ?? []).filter((r) => r.ts > last + DAY)];
   },
   ecb: async (http) => {
     const body = await http.text('https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html');
