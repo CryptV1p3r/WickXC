@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { CalendarFeeds, serveCalendar } from '../../calendarFeeds.ts';
+import { BANK_RELEASES } from './bankSchedule.ts';
 import { BLS_RELEASES } from './blsSchedule.ts';
 import { INDICATORS } from './indicators.ts';
 import type { Published, Release } from './parse.ts';
@@ -120,6 +121,44 @@ describe('the calendar’s server', () => {
     expect(BLS_RELEASES.every((r) => [1, 2, 3, 4, 5].includes(new Date(r.ts).getUTCDay()))).toBe(true);
   });
 
+  it('knows the rate decisions of 2027 of six central banks, at the time of day each keeps', async () => {
+    const utc = (r: Release) => new Date(r.ts).toISOString().slice(0, 16);
+    // Two of each: one in winter and one in summer.
+    expect(Object.fromEntries(Object.entries(BANK_RELEASES).map(([office, list]) => [office, [list.length, utc(list[0] as Release), utc(list.find((r) => r.ts > Date.parse('2027-06-01')) as Release)]]))).toEqual({
+      fed: [7, '2027-01-27T19:00', '2027-06-09T18:00'],
+      boe: [8, '2027-02-04T12:00', '2027-06-17T11:00'],
+      boc: [8, '2027-01-27T14:45', '2027-06-02T13:45'],
+      boj: [8, '2027-01-22T03:00', '2027-06-11T03:00'],
+      rba: [8, '2027-02-09T03:30', '2027-06-22T04:30'],
+      snb: [4, '2027-03-18T08:30', '2027-06-24T07:30'],
+    });
+    for (const [office, list] of Object.entries(BANK_RELEASES)) {
+      expect(list.every((r, i) => r.ts > (list[i - 1]?.ts ?? 0) && [1, 2, 3, 4, 5].includes(new Date(r.ts).getUTCDay())), office).toBe(true);
+      expect(INDICATORS.filter((i) => i.release.office === office && list.every((r) => i.release.title.test(r.title))), office).toHaveLength(1);
+    }
+    const { feeds, asked, clock } = net({});
+    expect(((await feeds.get('dates-boj')).value as Release[]).map(utc)).toEqual(['2027-01-22T03:00', '2027-03-18T03:00']);
+    clock.now = Date.parse('2028-01-10T12:00:00Z');
+    expect((await feeds.get('dates-boj')).error).toBe('Bank of Japan: this version does not know the dates after 2027-12-17');
+    expect(asked).toEqual([]);
+  });
+
+  it('adds the Fed’s meetings that its own calendar does not list yet', async () => {
+    const meeting = (month: string, days: string, description = '') => ({ title: 'FOMC Meeting', month, days, time: '2:00 p.m.', description });
+    let events = [meeting('2026-12', '9')];
+    const { feeds, clock } = net({ 'calendar.json': () => JSON.stringify({ events }) });
+    const days = async () => ((await feeds.get('dates-fed', clock.now)).value as Release[]).map((r) => new Date(r.ts).toISOString().slice(0, 10));
+    expect(await days()).toEqual(['2026-12-09', '2027-01-27', '2027-03-17']);
+    // A meeting that was moved stands as the calendar has it.
+    events = [...events, meeting('2027-01', '28')];
+    clock.now += 60 * 60_000;
+    expect(await days()).toEqual(['2026-12-09', '2027-01-28', '2027-03-17']);
+    // One that decides no rate is none.
+    events = [meeting('2027-10', '27', 'Monetary Policy Strategy Meeting'), meeting('2027-11', '17')];
+    clock.now = Date.parse('2027-10-01T12:00:00Z');
+    expect(await days()).toEqual(['2027-11-17']);
+  });
+
   it('keeps an answer, asks a source no more often than it bears, and says why it failed', async () => {
     let fail = false;
     const { feeds, asked, clock } = net({ indicator: () => (fail ? new Response('Rate limited', { status: 429 }) : sample.CENSUS) });
@@ -203,6 +242,6 @@ describe('the calendar’s server', () => {
     expect(await Promise.all(['/calendar/nothing.json', '/calendar/week.json', '/calendar/census.json?url=https://example.com', '/calendar/../census.json', '/ishares/sp500.csv'].map((u) => ask(u)))).toEqual([null, null, null, null, null]);
     expect(await ask('/calendar/census.json', 'POST')).toBeNull();
     expect(asked).toHaveLength(1);
-    expect(CALENDAR_FEEDS).toHaveLength(34);
+    expect(CALENDAR_FEEDS).toHaveLength(39);
   });
 });

@@ -125,7 +125,8 @@ once is known to others: cancel it at the exchange, then make a new one.
   sell on the same market are two positions side by side. On a real account the buttons open the order ticket first.
 * The **economic calendar** fills itself: open it and this week's releases of the US, the euro area, the UK and Canada
   are there, with the previous figures, a countdown to the next one, and the actual figure soon after its office publishes
-  it. Dates and figures come from the offices themselves; there are no forecasts. Move through the weeks, filter by
+  it. Dates and figures come from the offices themselves; there are no forecasts. The rate decisions of the Bank of England
+  and of the central banks of Canada, Japan, Australia and Switzerland are there too, with their dates only. Move through the weeks, filter by
   country, kind and importance, click an event to see what it measures and its last figures, or press **Show on charts**
   to mark the releases on your charts. It needs no key and no file, only the app's own server (`scripts/start.sh`); the
   desktop app has none and still takes a file.

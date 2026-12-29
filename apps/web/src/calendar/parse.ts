@@ -318,6 +318,8 @@ export const parseFedDates = (body: string): Release[] =>
       const day = /(\d{1,2})\s*$/.exec(text(e.days))?.[1];
       const at = /^(\d{4})-(\d{2})$/.exec(text(e.month));
       if (day === undefined || at === null || !/^(FOMC (Meeting|Minutes|Press Conference)|Beige Book)$/.test(title)) return null;
+      // Since 2027 one meeting a year discusses the strategy and decides no rate.
+      if (title === 'FOMC Meeting' && /strategy/i.test(text(e.description))) return null;
       const ts = american(`${MONTHS[Number(at[2]) - 1]?.replace(/^./, (c) => c.toUpperCase())} ${day}, ${at[1]}`, text(e.time));
       return ts === null ? null : { title, ts, period: null };
     }),

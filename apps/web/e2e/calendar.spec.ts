@@ -70,6 +70,14 @@ test('the calendar fills itself and shows a figure seconds after it is published
   await expect(event(page, 'live:eu-cpi-flash:2027-01-07')).toBeVisible();
   await page.getByTestId('calendar-date').fill('2027-01-13');
   await expect(event(page, 'live:us-cpi-mom:2027-01-13')).toBeVisible();
+  // Of other central banks the calendar has the dates; one of them sets no time.
+  await page.getByTestId('calendar-later').click();
+  await expect(event(page, 'live:uk-boe-rate:2027-01-22')).toContainText('12:00');
+  const japan = event(page, 'live:jp-boj-rate:2027-01-21');
+  await expect(japan).toContainText('~03:00');
+  await japan.click();
+  await expect(details).toContainText('It sets no time');
+  await expect(details.getByRole('link', { name: 'Bank of Japan' })).toHaveAttribute('href', /^https:\/\/www\.boj\.or\.jp\//);
   await page.getByTestId('calendar-today').click();
   await expect(page.getByTestId('calendar-panel')).toHaveAttribute('data-week', '2026-12-07');
 });
@@ -123,7 +131,7 @@ test('says so when no source answers, and tries again', async ({ page }) => {
   await page.goto('/');
   await openPage(page, 'calendar');
   await expect(page.getByTestId('calendar-empty')).toContainText('This source could not be reached', { timeout: 30_000 });
-  await expect(page.getByTestId('calendar-status')).toHaveAttribute('data-failed', '8');
+  await expect(page.getByTestId('calendar-status')).toHaveAttribute('data-failed', '13');
   sources.down = false;
   await page.getByTestId('calendar-retry').click();
   await expect(page.getByTestId('calendar-list')).toHaveAttribute('data-count', '14', { timeout: 30_000 });

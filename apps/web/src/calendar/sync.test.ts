@@ -64,8 +64,8 @@ describe('the live calendar', () => {
     const { world, sync, until, cpi } = page(CPI - 5 * MINUTE);
     await sync.start();
     // The dates first: they say which figures are awaited.
-    expect(world.asked.slice(0, 8).every((a) => a.startsWith('dates-'))).toBe(true);
-    expect(world.asked).toHaveLength(34);
+    expect(world.asked.slice(0, 13).every((a) => a.startsWith('dates-'))).toBe(true);
+    expect(world.asked).toHaveLength(39);
     expect(cpi()).toMatchObject({ forecast: null, previous: 0.3, actual: null });
     expect(world.states.at(-1)).toMatchObject({ running: false, lake: null });
 

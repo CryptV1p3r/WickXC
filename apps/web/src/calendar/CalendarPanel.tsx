@@ -314,6 +314,8 @@ function Row({ event, first, now, clock, forecasts, open, onOpen }: RowProps) {
   const holiday = isHoliday(event);
   const past = !holiday && event.ts <= now;
   const awaited = past && event.actual === null && now - event.ts < AWAITED_MS && eventIndicator(event)?.series !== undefined;
+  /** `~03:00` where the office sets no time. */
+  const time = `${eventIndicator(event)?.noFixedTime === true ? '~' : ''}${clock(event.ts)}`;
   const silent = event.actual === null && event.forecast === null && event.previous === null;
   const gap = surprise(event);
   return (
@@ -328,7 +330,7 @@ function Row({ event, first, now, clock, forecasts, open, onOpen }: RowProps) {
         className={cn(ROW, forecasts ? WITH_FORECAST : COLUMNS, 'min-h-8 py-1 text-left hover:bg-panel-raised', open && 'bg-panel-raised')}
         onClick={onOpen}
       >
-        <span className={cn(first ? 'text-ink-muted' : 'opacity-0')}>{holiday ? 'All day' : clock(event.ts)}</span>
+        <span className={cn(first ? 'text-ink-muted' : 'opacity-0')}>{holiday ? 'All day' : time}</span>
         <span className="flex items-center gap-1.5" title={countryName(event.country)}>
           <CountryMark country={event.country} size={18} />
           <span className="sr-only text-ink-muted @[600px]:not-sr-only">{event.country}</span>

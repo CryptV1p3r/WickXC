@@ -3,6 +3,7 @@
  * the office's published series becomes the figure that traders quote.
  */
 
+import { DECISION } from './bankSchedule.ts';
 import { periodBefore, type Point, type Published, type Release } from './parse.ts';
 import { officeOf, type Office, type ValueFeed } from './sources.ts';
 
@@ -55,6 +56,8 @@ export interface Indicator {
   estimates?: true;
   /** The office's calendar names the month of the release instead of the figure's. */
   ownLag?: boolean;
+  /** The office sets no time: the calendar's is the usual one. */
+  noFixedTime?: true;
 }
 
 const PERCENT = { unit: '%', decimals: 1 } as const;
@@ -74,6 +77,8 @@ const ONS_JOBS = from('ons', /^UK Labour Market\b/);
 const LFS = from('statcan', /^Labour Force Survey$/);
 const CA_CPI = from('statcan', /^Consumer Price Index$/);
 const CA_PRODUCER = from('statcan', /^Industrial product and raw materials/);
+/** The banks of `bankSchedule.ts`: their dates only, since none of their decisions is read. */
+const DECIDED = new RegExp(`^${DECISION}$`);
 
 export const INDICATORS: readonly Indicator[] = [
   // United States
@@ -141,6 +146,7 @@ export const INDICATORS: readonly Indicator[] = [
   { id: 'uk-borrowing', country: 'UK', name: 'Public sector net borrowing', category: 'government', importance: 1, unit: 'B', decimals: 1, release: from('ons', /^Public sector finances, UK/), series: { feed: 'ons-j5ii', id: 'j5ii', read: 'level', scale: -1e-3 }, lag: 1, about: 'What the state spent beyond its income in the month, in pounds.' },
   { id: 'uk-current-account', country: 'UK', name: 'Current account', category: 'trade', importance: 1, unit: 'B', decimals: 1, release: from('ons', /^Balance of payments, UK/), series: { feed: 'ons-hbop', id: 'hbop', read: 'level', scale: 1e-3 }, lag: 'quarter', about: 'Trade, income and transfers with the rest of the world, in pounds.' },
   { id: 'uk-goods-trade', country: 'UK', name: 'Goods trade balance', category: 'trade', importance: 1, unit: 'B', decimals: 1, release: from('ons', /^UK trade: [A-Z][a-z]+ \d{4}$/i), series: { feed: 'ons-boki', id: 'boki', read: 'level', scale: 1e-3 }, lag: 2, about: 'Exports minus imports of goods, in pounds.' },
+  { id: 'uk-boe-rate', country: 'UK', name: 'BoE interest rate decision', category: 'rates', importance: 3, unit: null, decimals: 0, release: from('boe', DECIDED), lag: 'day', about: 'What banks earn on money they keep at the Bank of England. Its website has the new rate.' },
 
   // Canada
   { id: 'ca-cpi-mom', country: 'CA', name: 'CPI m/m', category: 'prices', importance: 3, ...PERCENT, release: CA_CPI, series: statcan(41690973, 'percent'), lag: 1, about: 'Consumer prices against the month before.' },
@@ -153,6 +159,12 @@ export const INDICATORS: readonly Indicator[] = [
   { id: 'ca-product-prices', country: 'CA', name: 'Industrial product prices m/m', category: 'prices', importance: 1, ...PERCENT, release: CA_PRODUCER, series: statcan(1230995983, 'percent'), lag: 1, about: 'What manufacturers are paid at the factory gate, against the month before.' },
   { id: 'ca-material-prices', country: 'CA', name: 'Raw material prices m/m', category: 'prices', importance: 1, ...PERCENT, release: CA_PRODUCER, series: statcan(1230998135, 'percent'), lag: 1, about: 'What manufacturers pay for raw materials, against the month before.' },
   { id: 'ca-trade', country: 'CA', name: 'Trade balance', category: 'trade', importance: 1, unit: 'B', decimals: 1, release: from('statcan', /^Canadian international merchandise trade$/), series: statcan(87008984, 'level', 1e-3), lag: 2, about: 'Exports minus imports of goods, in Canadian dollars.' },
+  { id: 'ca-boc-rate', country: 'CA', name: 'BoC interest rate decision', category: 'rates', importance: 3, unit: null, decimals: 0, release: from('boc', DECIDED), lag: 'day', about: 'The rate the Bank of Canada sets for overnight loans between banks. Its website has the new rate.' },
+
+  // Other central banks
+  { id: 'jp-boj-rate', country: 'JP', name: 'BoJ interest rate decision', category: 'rates', importance: 3, unit: null, decimals: 0, release: from('boj', DECIDED), lag: 'day', noFixedTime: true, about: 'The rate the Bank of Japan aims at for overnight loans. It sets no time: it announces when its meeting ends, mostly around noon in Tokyo.' },
+  { id: 'au-rba-rate', country: 'AU', name: 'RBA interest rate decision', category: 'rates', importance: 3, unit: null, decimals: 0, release: from('rba', DECIDED), lag: 'day', about: 'The rate the Reserve Bank of Australia aims at for overnight loans between banks. Its website has the new rate.' },
+  { id: 'ch-snb-rate', country: 'CH', name: 'SNB interest rate decision', category: 'rates', importance: 3, unit: null, decimals: 0, release: from('snb', DECIDED), lag: 'day', about: 'The rate the Swiss National Bank steers the market by, set four times a year. Its website has the new rate.' },
 ];
 
 const BY_ID = new Map(INDICATORS.map((i) => [i.id, i]));

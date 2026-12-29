@@ -19,6 +19,10 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
   per address (a cloud container shares its address with others): every BLS series goes into one request. `mannersOf` holds these limits for all pages together, so never fetch a source beside `CalendarFeeds`.
 * `www.bls.gov` refuses programs (403 with a note on its policy), so its release dates are typed into `blsSchedule.ts` from the schedule
   it announces each autumn. The table ends in December 2027: add the next year then. Do not send a browser's User-Agent instead.
+* The rate decisions of the central banks of the UK, Canada, Japan, Australia and Switzerland are typed into `bankSchedule.ts` too, dates only, from
+  the address beside each. They end in December 2027 as well: add the next year then. The Bank of Japan sets no
+  time (`noFixedTime`: the row says `~03:00`). The Fed's calendar feed lists a new year late (nothing of 2027 on 29 December 2026), so its decisions
+  stand there too and fill in after the feed's last meeting. Its meeting of October 2027 is on strategy and decides no rate.
 * `Http` (`feedHttp.ts`, shared with the SEC's figures) follows a redirect only within the same site and stops reading at 12 MB: an answer must not lead the server to the OMS or
   another address on the computer it runs on. Texts of a source reach the page as text, never as HTML.
 * BEA's API needs a key, its files do not. `NipaDataM.txt` is 37 MB, sorted by series code: `lastLines` finds a code by halving the file with
@@ -31,7 +35,7 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
 * A figure belongs to an event only if its period is the one due then (`periodAt`, `isOut`): offices answer with last month's until the
   new one is there, and a wrong actual is worse than none. `plan` is a pure function of the stored events and the answers; test there.
 * Left out because of their terms, or because they failed: TradingView and Nasdaq (terms), FRED (a key, and terms against storing), DBnomics (weeks behind),
-  Census's API (a key), EIA (refuses scripts), the Bank of England and the Bank of Canada (their decisions show no actual figure).
+  Census's API (a key), EIA (refuses scripts).
 * Live events have ids that start with `live:` and a source of their own. `plan` changes and removes only those, never an imported event, so one
   release can stand twice when a FRED file is imported.
 * Tests: made-up answers in the shape of the real ones in `src/calendar/samples.ts` and `e2e/calendar.ts`. Never commit a downloaded one. A spec
