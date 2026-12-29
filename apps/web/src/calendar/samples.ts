@@ -2,17 +2,6 @@
 
 import type { Release } from './parse.ts';
 
-export const WEEK = JSON.stringify([
-  { title: 'German Factory Orders m/m', country: 'EUR', date: '2026-12-07T02:00:00-05:00', impact: 'Low', forecast: '0.4%', previous: '-1.2%' },
-  { title: 'JOLTS Job Openings', country: 'USD', date: '2026-12-08T10:00:00-05:00', impact: 'Medium', forecast: '7.10M', previous: '7.05M' },
-  { title: 'Core CPI m/m', country: 'USD', date: '2026-12-10T08:30:00-05:00', impact: 'High', forecast: '0.3%', previous: '0.2%' },
-  { title: 'CPI m/m', country: 'USD', date: '2026-12-10T08:30:00-05:00', impact: 'High', forecast: '0.2%', previous: '0.4%' },
-  { title: 'CPI y/y', country: 'USD', date: '2026-12-10T08:30:00-05:00', impact: 'High', forecast: '3.0%', previous: '3.1%' },
-  { title: 'Unemployment Claims', country: 'USD', date: '2026-12-10T08:30:00-05:00', impact: 'High', forecast: '221K', previous: '218K' },
-  { title: '30-y Bond Auction', country: 'USD', date: '2026-12-10T13:01:00-05:00', impact: 'Low', forecast: '', previous: '4.71|2.4' },
-  { title: 'Bank Holiday', country: 'JPY', date: '2026-12-11T10:00:00-05:00', impact: 'Holiday', forecast: '', previous: '' },
-]);
-
 const months = (from: number, count: number, value: (i: number) => number) =>
   Array.from({ length: count }, (_, i) => ({ date: new Date(Date.UTC(2024, from + i, 1)), value: value(i) }));
 
@@ -94,3 +83,9 @@ export const ECB =
 export const ECB_HOLD = '<p>The interest rates on the deposit facility, the main refinancing operations and the marginal lending facility will remain unchanged at 2.25%, 2.40% and 2.65% respectively.</p>';
 
 export const release = (office: Release['office'], title: string, ts: string, period: string | null = null): Release => ({ office, title, ts: Date.parse(ts), period });
+
+/** Release dates of the BLS around 10 December 2026. */
+export const DATES: readonly Release[] = [
+  release('bls', 'Job Openings and Labor Turnover Survey', '2026-12-08T15:00:00Z', '2026-10'),
+  release('bls', 'Consumer Price Index', '2026-12-10T13:30:00Z', '2026-11'),
+];

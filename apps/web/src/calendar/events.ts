@@ -1,20 +1,20 @@
 /**
- * Turns what the sources sent into calendar events. The week's export says what is due, with
- * forecasts; the offices' release dates fill the weeks it does not cover; and the offices' own
- * figures become the actual values once they are out. Everything here is a function of its inputs, so
- * the rules that keep a wrong figure out can be tested.
+ * Turns what the offices sent into calendar events: their release dates say what is due, and their
+ * own figures become the actual values once they are out. Everything here is a function of its
+ * inputs, so the rules that keep a wrong figure out can be tested.
  */
 
 import type { MacroEvent } from '@quantterminal/sdk';
 
-import { localInput, zonedTime } from '../shell/zonedTime.ts';
-import { figure, history, INDICATORS, indicatorById, indicatorOf, isOut, periodAt, plainTitle, rounded, type Indicator } from './indicators.ts';
-import { periodBefore, type Point, type Published, type Release, type WeekRow } from './parse.ts';
+import { localInput } from '../shell/zonedTime.ts';
+import { figure, history, INDICATORS, indicatorById, isOut, periodAt, rounded, type Indicator } from './indicators.ts';
+import { periodBefore, type Point, type Published, type Release } from './parse.ts';
 import type { Office, ValueFeed } from './sources.ts';
 
 /** Rows the calendar writes itself. Those a file brought in are never touched. */
 const LIVE = 'live:';
-export const WEEK_SOURCE = 'forexfactory';
+/** Marks events of Forex Factory's weekly export, which earlier versions read. */
+const WITHDRAWN = 'forexfactory';
 
 const DAY = 86_400_000;
 /** An event this old gets no figure any more: by then the office may have revised it. */
@@ -22,7 +22,6 @@ export const FILL_MS = 21 * DAY;
 
 /** What is known of the sources at the moment. */
 export interface Known {
-  week: readonly WeekRow[] | null;
   /** Release dates of each office that sent some. */
   releases: Partial<Record<Office, readonly Release[]>>;
   /** Published series by feed, then by id. */
@@ -37,36 +36,10 @@ export function eventIndicator(event: Pick<MacroEvent, 'event_id'>): Indicator |
   return id === undefined ? null : indicatorById(id);
 }
 
-const SIZES: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 };
-
-/** `0.4%`, `-20.1B`, `101.6` as a number and its unit; `null` for text such as an auction's `4.21|2.5`. */
-export function parseFigure(words: string): { value: number; unit: string | null } | null {
-  const m = /^[<>]?(-?\d[\d,]*(?:\.\d+)?)\s*([%KMBT])?$/.exec(words.trim());
-  return m === null ? null : { value: Number((m[1] ?? '').replaceAll(',', '')), unit: m[2] ?? null };
-}
-
-/** `figure` in `unit`: `999K` is 0.999 in millions. A percentage and a count cannot be brought together. */
-function inUnit(figure: { value: number; unit: string | null } | null, unit: string | null): number | null {
-  if (figure === null) return null;
-  if (figure.unit === unit) return figure.value;
-  const [from, to] = [SIZES[figure.unit ?? ''], SIZES[unit ?? '']];
-  if (from !== undefined && to !== undefined) return Number((figure.value * (from / to)).toPrecision(12));
-  return figure.value === 0 || figure.unit === null ? figure.value : null;
-}
-
-/** The Sunday in New York on which the week of `ts` begins: how the export cuts its weeks. */
-export function weekStart(ts: number): number {
-  const today = localInput(ts, 'America/New_York').slice(0, 10);
-  const noon = Date.parse(`${today}T12:00:00Z`);
-  const sunday = new Date(noon - new Date(noon).getUTCDay() * DAY).toISOString().slice(0, 10);
-  return zonedTime(sunday, 'America/New_York') ?? noon;
-}
-
 const dayOf = (ts: number): string => localInput(ts, 'America/New_York').slice(0, 10);
-const slug = (words: string): string => words.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const published = (known: Known, indicator: Indicator): Published | null => (indicator.series === undefined ? null : (known.values[indicator.series.feed]?.[indicator.series.id] ?? null));
-const datesOf = (known: Known, indicator: Indicator): readonly Release[] => (indicator.release === undefined ? [] : (known.releases[indicator.release.office] ?? []));
+const datesOf = (known: Known, indicator: Indicator): readonly Release[] => known.releases[indicator.release.office] ?? [];
 
 /** The figure that the one of `ts` replaces, as the office has it now. */
 function before(known: Known, indicator: Indicator, ts: number): number | null {
@@ -101,85 +74,36 @@ export function readingOf(known: Known, event: MacroEvent): { period: string | n
   return { period, points: series === null || period === null ? [] : history(indicator, series).filter((p) => p.period <= period) };
 }
 
-const ESTIMATES: Record<string, string> = { prelim: 'preliminary', 'prelim flash': 'preliminary flash' };
-
-function draft(indicator: Indicator, ts: number, source: string, about: Partial<MacroEvent> = {}): MacroEvent {
+function draft(indicator: Indicator, ts: number, actual: number | null = null): MacroEvent {
   return {
     event_id: `${LIVE}${indicator.id}:${dayOf(ts)}`,
     ts,
     country: indicator.country,
     name: indicator.name,
     importance: indicator.importance,
-    actual: null,
+    actual,
     forecast: null,
     previous: null,
     unit: indicator.unit,
-    source,
-    ...about,
+    source: indicator.release.office,
   };
 }
 
-/** The export's rows as events, with the figures that belong beside them. */
-function weekEvents(rows: readonly WeekRow[]): MacroEvent[] {
-  const out = new Map<string, MacroEvent>();
-  const add = (event: MacroEvent) => {
-    let id = event.event_id;
-    for (let n = 2; out.has(id); n += 1) id = `${event.event_id}:${n}`;
-    out.set(id, { ...event, event_id: id });
-  };
-  const listed = new Set<string>();
-  for (const row of rows) {
-    const [forecast, previous] = [parseFigure(row.forecast), parseFigure(row.previous)];
-    const match = indicatorOf(row.country, row.title);
-    if (match === null) {
-      const unit = forecast?.unit ?? previous?.unit ?? null;
-      add({
-        event_id: `${LIVE}${row.country.toLowerCase()}-${slug(row.title)}:${dayOf(row.ts)}`,
-        ts: row.ts,
-        country: row.country,
-        name: plainTitle(row.title),
-        importance: row.impact,
-        actual: null,
-        forecast: inUnit(forecast, unit),
-        previous: inUnit(previous, unit),
-        unit,
-        source: WEEK_SOURCE,
-      });
-      continue;
-    }
-    const { indicator, estimate } = match;
-    listed.add(indicator.id);
-    add(
-      draft(indicator, row.ts, WEEK_SOURCE, {
-        name: estimate === null ? indicator.name : `${indicator.name} (${ESTIMATES[estimate] ?? estimate})`,
-        importance: row.impact,
-        forecast: inUnit(forecast, indicator.unit),
-        previous: inUnit(previous, indicator.unit),
-      }),
-    );
-  }
-  for (const event of [...out.values()]) {
-    const id = eventIndicator(event)?.id;
-    for (const beside of INDICATORS) if (id !== undefined && beside.with === id && !listed.has(beside.id)) add(draft(beside, event.ts, WEEK_SOURCE));
-  }
-  return [...out.values()];
-}
-
-/** The offices' own release dates as events, for weeks that no export covers. A rate decision tells its day itself: a central bank's calendar may list coming ones only. */
-function datedEvents(known: Known, covered: ReadonlySet<number>, from: number): MacroEvent[] {
+/** The offices' own release dates as events. A rate decision tells its day itself: a central bank's calendar may list coming ones only. */
+function datedEvents(known: Known, from: number): MacroEvent[] {
   const out = new Map<string, MacroEvent>();
   for (const indicator of INDICATORS) {
     const at = indicator.lag === 'day' && indicator.series !== undefined ? (published(known, indicator)?.at ?? null) : null;
-    if (at === null || at < from || covered.has(weekStart(at)) || indicator.release === undefined) continue;
-    const event = draft(indicator, at, indicator.release.office);
+    if (at === null || at < from) continue;
+    const event = draft(indicator, at);
     out.set(event.event_id, event);
   }
   for (const list of Object.values(known.releases)) {
     for (const release of list) {
-      if (release.ts < from || covered.has(weekStart(release.ts))) continue;
+      if (release.ts < from) continue;
       for (const indicator of INDICATORS) {
-        if (indicator.release?.office !== release.office || !indicator.release.title.test(release.title)) continue;
-        const event = draft(indicator, release.ts, release.office);
+        if (indicator.release.office !== release.office || !indicator.release.title.test(release.title)) continue;
+        const event = draft(indicator, release.ts);
         if (!out.has(event.event_id)) out.set(event.event_id, event);
       }
     }
@@ -190,20 +114,31 @@ function datedEvents(known: Known, covered: ReadonlySet<number>, from: number): 
 const same = (a: MacroEvent, b: MacroEvent): boolean => (Object.keys(a) as (keyof MacroEvent)[]).every((k) => a[k] === b[k]);
 
 /**
+ * What to write and take out so that nothing of Forex Factory stays in the stored calendar, however
+ * old it is; a file the user imported stays. An event that an office publishes stays under that office's name with the figure that came
+ * from there; the forecast, the previous figure and every other event go.
+ */
+export function withdraw(stored: readonly MacroEvent[]): { write: MacroEvent[]; remove: string[] } {
+  const write: MacroEvent[] = [];
+  const remove: string[] = [];
+  for (const event of stored) {
+    if (!isLive(event) || event.source !== WITHDRAWN) continue;
+    const indicator = eventIndicator(event);
+    const own = indicator === null ? null : draft(indicator, event.ts, event.actual);
+    if (own?.event_id === event.event_id) write.push(own);
+    else remove.push(event.event_id);
+  }
+  return { write, remove };
+}
+
+/**
  * What to write to and take out of the stored calendar, given what the sources say at `now`. A figure
  * that was stored as an actual value stays: it is what the market saw.
  */
 export function plan(now: number, stored: readonly MacroEvent[], known: Known): { write: MacroEvent[]; remove: string[] } {
   const ours = new Map(stored.filter(isLive).map((e) => [e.event_id, e]));
-  const week = known.week === null ? [] : weekEvents(known.week);
-  const exported = new Set(week.map((e) => weekStart(e.ts)));
-  const covered = new Set(exported);
-  for (const e of ours.values()) if (e.source === WEEK_SOURCE) covered.add(weekStart(e.ts));
-
-  const fresh = new Map([...week, ...datedEvents(known, covered, now - FILL_MS)].map((e) => [e.event_id, e]));
-  const remove = [...ours.values()]
-    .filter((e) => !fresh.has(e.event_id) && (exported.has(weekStart(e.ts)) || (e.ts > now && known.releases[e.source as Office] !== undefined)))
-    .map((e) => e.event_id);
+  const fresh = new Map(datedEvents(known, now - FILL_MS).map((e) => [e.event_id, e]));
+  const remove = [...ours.values()].filter((e) => !fresh.has(e.event_id) && e.ts > now && known.releases[e.source as Office] !== undefined).map((e) => e.event_id);
   const gone = new Set(remove);
 
   const all = [...fresh.values(), ...[...ours.values()].filter((e) => !fresh.has(e.event_id) && !gone.has(e.event_id))];

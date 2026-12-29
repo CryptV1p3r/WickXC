@@ -6,50 +6,15 @@
 
 import type { Page } from '@playwright/test';
 
-import type { Published, Release, WeekRow } from '../src/calendar/parse.ts';
+import type { Published, Release } from '../src/calendar/parse.ts';
 import type { Office } from '../src/calendar/sources.ts';
 
 /** Thursday, nine minutes before US consumer prices. */
 export const CALENDAR_NOW = Date.UTC(2026, 11, 10, 13, 21);
 export const CPI_TIME = Date.UTC(2026, 11, 10, 13, 30);
 
-type Row = [time: string, country: string, impact: 1 | 2 | 3, title: string, forecast?: string, previous?: string];
-
-/** Times in New York. */
-const ROWS: readonly Row[] = [
-  ['2026-12-06T18:50', 'JP', 1, 'Current Account', '3.10T', '2.95T'],
-  ['2026-12-07T02:00', 'DE', 1, 'Industrial Production m/m', '0.4%', '-0.7%'],
-  ['2026-12-07T04:30', 'EU', 1, 'Sentix Investor Confidence', '-2.1', '-3.4'],
-  ['2026-12-07T15:00', 'US', 1, 'Consumer Credit m/m', '9.8B', '12.1B'],
-  ['2026-12-07T19:30', 'AU', 2, 'NAB Business Confidence', '', '4'],
-  ['2026-12-07T22:30', 'AU', 3, 'Cash Rate', '4.10%', '4.10%'],
-  ['2026-12-08T05:00', 'EU', 1, 'ZEW Economic Sentiment', '18.4', '16.9'],
-  ['2026-12-08T08:30', 'US', 1, 'Trade Balance', '-70.2B', '-68.0B'],
-  ['2026-12-08T10:00', 'US', 2, 'JOLTS Job Openings', '7.10M', '7.05M'],
-  ['2026-12-08T20:30', 'CN', 2, 'CPI y/y', '0.6%', '0.5%'],
-  ['2026-12-09T09:45', 'CA', 3, 'Overnight Rate', '2.50%', '2.50%'],
-  ['2026-12-09T10:30', 'US', 1, 'Crude Oil Inventories', '-1.2M', '0.8M'],
-  ['2026-12-09T14:00', 'US', 3, 'Federal Funds Rate', '4.25%', '4.00%'],
-  ['2026-12-09T14:00', 'US', 3, 'FOMC Statement'],
-  ['2026-12-09T14:30', 'US', 3, 'FOMC Press Conference'],
-  ['2026-12-10T02:00', 'UK', 3, 'GDP m/m', '0.1%', '-0.1%'],
-  ['2026-12-10T02:00', 'UK', 1, 'Goods Trade Balance', '-20.4B', '-21.2B'],
-  ['2026-12-10T08:15', 'EU', 3, 'Main Refinancing Rate', '2.65%', '2.40%'],
-  ['2026-12-10T08:30', 'US', 3, 'Core CPI m/m', '0.3%', '0.2%'],
-  ['2026-12-10T08:30', 'US', 3, 'CPI m/m', '0.2%', '0.4%'],
-  ['2026-12-10T08:30', 'US', 3, 'CPI y/y', '3.6%', '3.7%'],
-  ['2026-12-10T08:30', 'US', 3, 'Unemployment Claims', '221K', '218K'],
-  ['2026-12-10T08:45', 'EU', 3, 'ECB Press Conference'],
-  ['2026-12-10T13:01', 'US', 1, '30-y Bond Auction', '', '4.71|2.4'],
-  ['2026-12-11T02:00', 'DE', 1, 'Final CPI m/m', '-0.2%', '-0.2%'],
-  ['2026-12-11T08:30', 'US', 3, 'PPI m/m', '0.2%', '0.1%'],
-  ['2026-12-11T10:00', 'US', 2, 'Prelim UoM Consumer Sentiment', '52.1', '51.0'],
-];
-
 /** `2026-12-07T02:00` in New York, five hours behind in December. */
 const newYork = (time: string): number => Date.parse(`${time}:00-05:00`);
-
-const WEEK: WeekRow[] = ROWS.map(([time, country, impact, title, forecast = '', previous = '']) => ({ country, title, ts: newYork(time), impact, holiday: false, forecast, previous }));
 
 /** Months up to `last` with a figure each. */
 function monthly(last: string, values: readonly number[], at: number | null): Published {
@@ -76,20 +41,26 @@ function bls(november: boolean): Record<string, Published> {
 const release = (office: Office, title: string, time: string, period: string | null): Release => ({ office, title, ts: newYork(time), period });
 const DATES: Partial<Record<Office, Release[]>> = {
   bls: [
+    release('bls', 'Job Openings and Labor Turnover Survey', '2026-12-08T10:00', '2026-10'),
     release('bls', 'Consumer Price Index', '2026-12-10T08:30', '2026-11'),
     release('bls', 'Producer Price Index', '2026-12-11T08:30', '2026-11'),
     release('bls', 'Job Openings and Labor Turnover Survey', '2027-01-06T10:00', '2026-11'),
     release('bls', 'Employment Situation', '2027-01-08T08:30', '2026-12'),
     release('bls', 'Consumer Price Index', '2027-01-13T08:30', '2026-12'),
   ],
-  census: [release('census', 'Advance Monthly Sales for Retail and Food Services', '2027-01-15T08:30', '2026-12')],
+  census: [
+    release('census', 'U.S. International Trade in Goods and Services', '2026-12-08T08:30', '2026-10'),
+    release('census', 'Advance Monthly Sales for Retail and Food Services', '2027-01-15T08:30', '2026-12'),
+  ],
+  fed: [release('fed', 'FOMC Meeting', '2026-12-09T14:00', null), release('fed', 'FOMC Press Conference', '2026-12-09T14:30', null)],
+  ecb: [release('ecb', 'Monetary policy decision', '2026-12-10T08:15', null)],
+  ons: [release('ons', 'GDP monthly estimate, UK: October 2026', '2026-12-10T02:00', '2026-10'), release('ons', 'UK trade: October 2026', '2026-12-10T02:00', '2026-10')],
   eurostat: [release('eurostat', 'Flash estimate inflation euro area', '2027-01-07T05:00', '2026-12')],
 };
 
 const day = (date: string, value: number, at: string): Published => ({ points: [{ period: date, value }], at: newYork(at) });
 
 function answer(id: string, now: number): unknown {
-  if (id === 'week') return WEEK;
   if (id.startsWith('dates-')) return DATES[id.slice(6) as Office] ?? [];
   if (id === 'bls') return bls(now >= CPI_TIME);
   if (id === 'census') return { 'intl_trade:level': { points: [{ period: '2026-09', value: -68 }, { period: '2026-10', value: -71.4 }], at: newYork('2026-12-08T08:30') } };
