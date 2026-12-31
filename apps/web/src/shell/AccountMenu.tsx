@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { OmsSignInForm } from '../oms/SignInForm.tsx';
 import { sessionLabel, useOms, useOnline } from '../oms/session.tsx';
 import { cn } from '../ui/cn.ts';
-import { Dialog, DialogContent, Popover, PopoverContent, PopoverTrigger } from '../ui/primitives.tsx';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/primitives.tsx';
 
 const DOT: Record<ReturnType<typeof sessionLabel>['tone'], string> = {
   off: 'bg-ink-faint',
@@ -21,33 +21,6 @@ const DOT: Record<ReturnType<typeof sessionLabel>['tone'], string> = {
 };
 
 const ROW = 'flex h-8 w-full items-center gap-2.5 rounded px-2 text-left text-[14px] text-ink hover:bg-panel-hover [&_svg]:size-4 [&_svg]:text-ink-muted';
-
-/** Shortcuts the workstation handles (App's key handler and the drawing rail). */
-const SHORTCUTS: readonly {
-  group: string;
-  rows: readonly [string, string][];
-}[] = [
-  {
-    group: 'Workstation',
-    rows: [
-      ['Command palette', 'Ctrl K'],
-      ['Undo', 'Ctrl Z'],
-      ['Redo', 'Ctrl Y  or  Ctrl Shift Z'],
-    ],
-  },
-  {
-    group: 'Drawing',
-    rows: [
-      ['Trend line', 'Alt T'],
-      ['Horizontal line', 'Alt H'],
-      ['Vertical line', 'Alt V'],
-      ['Fibonacci retracement', 'Alt F'],
-      ['Brush', 'Alt B'],
-      ['Delete the selected drawing', 'Delete'],
-      ['Drop the tool or the selection', 'Esc'],
-    ],
-  },
-];
 
 function useFullscreen(): [boolean, () => void] {
   const [on, setOn] = useState(() => typeof document !== 'undefined' && document.fullscreenElement !== null);
@@ -137,98 +110,66 @@ export function OmsConnection({ onSignedIn }: { onSignedIn?: () => void }) {
   );
 }
 
-export function AccountMenu({ open, onOpenChange, onPalette }: { open: boolean; onOpenChange: (open: boolean) => void; onPalette: () => void }) {
+export function AccountMenu({ open, onOpenChange, onPalette, onShortcuts }: { open: boolean; onOpenChange: (open: boolean) => void; onPalette: () => void; onShortcuts: () => void }) {
   const { session } = useOms();
   const online = useOnline();
   const label = sessionLabel(session, online);
   const [fullscreen, toggleFullscreen] = useFullscreen();
-  const [shortcuts, setShortcuts] = useState(false);
 
   return (
-    <>
-      <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger asChild>
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="oms-menu"
+          data-status={session.status}
+          aria-label={`OMS: ${label.text}`}
+          className={cn(
+            'flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium hover:bg-panel-hover aria-expanded:bg-panel-hover',
+            label.tone === 'off' ? 'text-ink-muted' : 'text-ink',
+          )}
+        >
+          <span className={cn('size-1.5 rounded-full', DOT[label.tone])} />
+          <span data-testid="oms-state">{label.text}</span>
+          <ChevronDown className="size-3 text-ink-faint" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[308px] p-0" data-testid="oms-panel">
+        <div className="border-b border-panel-edge p-3">
+          <OmsConnection onSignedIn={() => onOpenChange(false)} />
+        </div>
+        <div className="p-1">
           <button
             type="button"
-            data-testid="oms-menu"
-            data-status={session.status}
-            aria-label={`OMS: ${label.text}`}
-            className={cn(
-              'flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium hover:bg-panel-hover aria-expanded:bg-panel-hover',
-              label.tone === 'off' ? 'text-ink-muted' : 'text-ink',
-            )}
+            className={ROW}
+            onClick={() => {
+              onOpenChange(false);
+              onPalette();
+            }}
           >
-            <span className={cn('size-1.5 rounded-full', DOT[label.tone])} />
-            <span data-testid="oms-state">{label.text}</span>
-            <ChevronDown className="size-3 text-ink-faint" />
+            <Command />
+            Command palette
+            <Kbd>Ctrl K</Kbd>
           </button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-[308px] p-0" data-testid="oms-panel">
-          <div className="border-b border-panel-edge p-3">
-            <OmsConnection onSignedIn={() => onOpenChange(false)} />
-          </div>
-          <div className="p-1">
-            <button
-              type="button"
-              className={ROW}
-              onClick={() => {
-                onOpenChange(false);
-                onPalette();
-              }}
-            >
-              <Command />
-              Command palette
-              <Kbd>Ctrl K</Kbd>
-            </button>
-            <button type="button" data-testid="fullscreen" className={ROW} onClick={toggleFullscreen}>
-              {fullscreen ? <Minimize /> : <Maximize />}
-              {fullscreen ? 'Exit full screen' : 'Full screen'}
-            </button>
-            <button
-              type="button"
-              data-testid="shortcuts-open"
-              className={ROW}
-              onClick={() => {
-                onOpenChange(false);
-                setShortcuts(true);
-              }}
-            >
-              <Keyboard />
-              Keyboard shortcuts
-            </button>
-          </div>
-        </PopoverContent>
-      </Popover>
-      <Dialog open={shortcuts} onOpenChange={setShortcuts}>
-        <DialogContent title="Keyboard shortcuts" className="w-[min(440px,calc(100vw-2rem))]" data-testid="shortcuts-dialog">
-          <div className="overflow-y-auto p-4">
-            {SHORTCUTS.map((section) => (
-              <section key={section.group} className="mb-4 last:mb-0">
-                <h4 className="mb-1.5 text-[12px] font-medium text-ink-faint">{section.group}</h4>
-                <ul className="divide-y divide-panel-edge">
-                  {section.rows.map(([what, keys]) => (
-                    <li key={what} className="flex h-8 items-center text-[14px] text-ink">
-                      {what}
-                      <span className="ml-auto flex gap-1">
-                        {keys.split('  or  ').map((combo, i) => (
-                          <span key={combo} className="flex items-center gap-1">
-                            {i > 0 && <span className="text-[12px] text-ink-faint">or</span>}
-                            {combo.split(' ').map((k) => (
-                              <kbd key={k} className="min-w-5 rounded border border-edge-strong bg-canvas px-1.5 py-px text-center font-sans text-[12px] text-ink-muted">
-                                {k}
-                              </kbd>
-                            ))}
-                          </span>
-                        ))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
+          <button type="button" data-testid="fullscreen" className={ROW} onClick={toggleFullscreen}>
+            {fullscreen ? <Minimize /> : <Maximize />}
+            {fullscreen ? 'Exit full screen' : 'Full screen'}
+          </button>
+          <button
+            type="button"
+            data-testid="shortcuts-open"
+            className={ROW}
+            onClick={() => {
+              onOpenChange(false);
+              onShortcuts();
+            }}
+          >
+            <Keyboard />
+            Keyboard shortcuts
+            <Kbd>Ctrl /</Kbd>
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

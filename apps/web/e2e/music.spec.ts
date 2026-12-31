@@ -48,9 +48,9 @@ test('the top bar shows the song that plays on the computer and controls its pla
   computer.music = { players: [spotify], problem: null };
   await expect(title).toHaveText(spotify.title);
   await expect(page.getByTestId('music').locator('img')).toHaveJSProperty('complete', true);
-  const [music, account] = await Promise.all([page.getByTestId('music').boundingBox(), page.getByTestId('oms-menu').boundingBox()]);
+  const [music, help] = await Promise.all([page.getByTestId('music').boundingBox(), page.getByTestId('help-button').boundingBox()]);
   expect(music!.width).toBeLessThan(290);
-  expect(account!.x - (music!.x + music!.width)).toBeLessThan(12);
+  expect(help!.x - (music!.x + music!.width)).toBeLessThan(12);
 
   await page.getByTestId('music-next').click();
   await page.getByTestId('music-previous').click();

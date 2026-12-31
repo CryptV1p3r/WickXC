@@ -219,7 +219,7 @@ export function TradePanel({ instrument, lastPrice, draft, orders }: TradePanelP
                 Stop
                 <input data-testid="trade-stop" inputMode="decimal" className={cn(field, 'text-down')} value={stop} onChange={(e) => setStop(e.target.value)} />
               </label>
-              <button type="button" className="h-7 rounded px-2 text-[13px] text-ink-muted hover:bg-panel-hover hover:text-ink" onClick={() => fillExits(side, reference)} title="One percent target, half a percent stop">
+              <button type="button" data-testid="trade-exits" className="h-7 rounded px-2 text-[13px] text-ink-muted hover:bg-panel-hover hover:text-ink" onClick={() => fillExits(side, reference)} title="One percent target, half a percent stop">
                 ±1%
               </button>
             </div>

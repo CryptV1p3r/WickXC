@@ -18,7 +18,7 @@ describe('tabs', () => {
       expect(pageTitle(page)).not.toBe(page);
     }
     expect([pageOf(BTC), pageOf('page:nonsense'), pageOf('heatmap')]).toEqual([null, null, null]);
-    expect([isPageModule('heatmap'), isPageModule('home'), isPageModule('watchlist')]).toEqual([true, false, false]);
+    expect([isPageModule('heatmap'), isPageModule('home'), isPageModule('help'), isPageModule('watchlist')]).toEqual([true, false, false, false]);
   });
 
   it('reads the tabs of the last visit and drops what is neither a symbol nor a page', () => {

@@ -44,9 +44,14 @@ The first run creates `~/.quantterminal` (mode 700; set `QT_HOME` to move it) wi
 `oms.toml`, the administrator token in `oms.token` and the token of the MCP servers in `mcp.token`
 (both mode 600), the OMS databases, an empty server lake and the logs. Paper orders fill at the live
 prices of Binance spot (`BTCUSDT`, `BTC-USDT`) and Hyperliquid (`BTC-PERP`), and positions are still
-there after a restart; `live = false` under `[venues.paper]` turns the prices off. Paste the token
-into a panel's token field to sign in: it stays in page memory, never in storage or a URL. Create
-more users (for multiplayer rooms and the social feed) as the administrator:
+there after a restart; `live = false` under `[venues.paper]` turns the prices off.
+
+Open http://127.0.0.1:4173. The empty chart offers a tour: you pick a market, add an indicator and place
+a paper trade. The `?` at the top right opens the help page.
+
+To sign in to the OMS, press **Connect OMS** at the top right (on a phone: Tools, Order server) and paste the
+token. It stays in page memory, never in storage or a URL. Create more users (for multiplayer rooms and the
+social feed) as the administrator:
 
 ```bash
 curl -K <(printf 'header = "Authorization: Bearer %s"\n' "$(cat ~/.quantterminal/oms.token)") \
@@ -151,7 +156,9 @@ once is known to others: cancel it at the exchange, then make a new one.
 * The **Strategy Tester** reports the account beside buying and holding, drawdowns, results by month, quarter, year and
   side, and every trade: click one to see it on the chart, or save the list as CSV. Set the starting capital and costs.
   The code of a strategy runs in a sandbox without a network and without access to your data.
-* Type a letter to search a symbol, a digit for an interval, `/` for indicators and `?` for every shortcut.
+* **Help** is behind the `?` at the top right, or the `?` key: a short answer for each tool with a button that opens it,
+  what to do when something breaks, and a search over all of it. **Take the tour** on that page starts the tour again.
+* Type a letter to search a symbol, a digit for an interval and `/` for indicators. `Ctrl+/` lists every shortcut.
 * Every symbol you open gets a tab, and so does every tool page. `+` opens the **New tab** page: your saved layouts
   (star the ones to keep first), a new layout, a symbol, or a tool such as the heatmaps, the screener, the calendar or
   the risk cockpit. **Show beside the chart** moves a tool from its page to the side panel.
@@ -163,7 +170,7 @@ A phone shows one chart over the whole screen, with two bars at the bottom:
 * **Left bar:** tap the symbol to search another one, swipe along it for the next one of the watchlist, tap the interval
   for date ranges and intervals. Hold an interval to make it a favorite.
 * **Right bar:** the pencil has the 42 drawing tools, the arrows open the trade page, the dots open every other tool:
-  layouts, indicators, compare, alerts, replay, the tester, the heatmaps and the rest.
+  layouts, indicators, compare, alerts, replay, the tester, the heatmaps, the help and the rest.
 * **On the chart:** one finger moves it, two fingers stretch it. Hold for the cross hair and the plus that sets an alert at
   a price, or hold a drawing for its menu. Tap an indicator's name for its buttons.
 * **Orders:** drag the label of an entry, stop or target with a finger to move it, and tap its X to close it.

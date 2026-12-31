@@ -63,6 +63,8 @@ export interface Orders {
    */
   place: (symbol: string, side: Side, qty: string, price: number | null) => void;
   placing: boolean;
+  /** The OMS has listed the account's brackets since it was chosen: none means none. */
+  loaded: boolean;
   brackets: readonly BracketRow[];
   positions: readonly PositionRow[];
   /** What the account traded, newest first. */
@@ -128,6 +130,7 @@ export function useOrders(session: OmsSession, notice: (text: string, stays?: bo
   const [placing, setPlacing] = useState(false);
   const [brackets, setBrackets] = useState<readonly BracketRow[]>([]);
   const [positions, setPositions] = useState<readonly PositionRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [fills, setFills] = useState<readonly FillRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState(false);
@@ -221,6 +224,7 @@ export function useOrders(session: OmsSession, notice: (text: string, stays?: bo
       const missing = known.current.filter((r) => !listed.has(r.order.order_id));
       for (const row of rows) take(row);
       setPositions(held);
+      setLoaded(true);
       setError(null);
       // One that is no longer listed has ended, or came in while the list was on its way.
       for (const { order } of missing) {
@@ -238,6 +242,7 @@ export function useOrders(session: OmsSession, notice: (text: string, stays?: bo
   useEffect(() => {
     show([]);
     setPositions([]);
+    setLoaded(false);
     traded.current = { fills: null };
     setFills([]);
     setError(null);
@@ -485,7 +490,7 @@ export function useOrders(session: OmsSession, notice: (text: string, stays?: bo
   return {
     ...{ account, setAccount, venue, setVenue, ready, connected: ready && status === 'connected' && error === null, simulated: !isReal(venue) },
     ...{ dropQuestion, qtyOf, setQty, place: (...order) => void place(...order), placing },
-    ...{ brackets, positions, fills, lines, busy, error, refresh, move, close, reverse, question: asked?.question ?? null, answer },
+    ...{ loaded, brackets, positions, fills, lines, busy, error, refresh, move, close, reverse, question: asked?.question ?? null, answer },
     ...{ safeguards, setLimits, stopTrading, closeAll, resumeTrading: () => void halt('resume'), stopping },
   };
 }

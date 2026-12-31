@@ -99,6 +99,7 @@ export function IntervalDialog({ initial, available, onPick, onClose }: Interval
   );
 }
 
+/** Every key the workstation knows; `useShortcuts.ts` acts on them. */
 const SHORTCUTS: readonly { title: string; keys: readonly [string, string][] }[] = [
   {
     title: 'Chart',
@@ -149,30 +150,46 @@ const SHORTCUTS: readonly { title: string; keys: readonly [string, string][] }[]
       ['Shift+↓', 'Play or pause a replay'],
       ['Shift+← →', 'Step a replay back or forward'],
       ['Shift+F', 'Full screen'],
-      ['? or Ctrl+/', 'This list'],
+      ['?', 'Help'],
+      ['Ctrl+/', 'This list'],
     ],
   },
 ];
+
+/** The keys in their groups, or those that `match`. The help page shows them too. */
+export function ShortcutLists({ match = () => true, className }: { match?: (text: string) => boolean; className?: string }) {
+  return (
+    <div className={cn('grid grid-cols-1 gap-x-8 gap-y-5', className)}>
+      {SHORTCUTS.map((group) => {
+        const keys = group.keys.filter(([key, what]) => match(`${key} ${what}`));
+        return (
+          keys.length > 0 && (
+            <section key={group.title}>
+              <h3 className="pb-1.5 text-[14px] font-medium text-ink">{group.title}</h3>
+              <dl className="text-[13.5px]">
+                {keys.map(([key, what]) => (
+                  <div key={key} data-testid="shortcut" className="flex min-h-7 items-center gap-3">
+                    <dt className="flex-1 text-ink-muted">{what}</dt>
+                    <dd className="whitespace-nowrap text-ink">{key}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )
+        );
+      })}
+    </div>
+  );
+}
+
+/** How many keys `match`. */
+export const shortcutsThat = (match: (text: string) => boolean): number => SHORTCUTS.reduce((sum, group) => sum + group.keys.filter(([key, what]) => match(`${key} ${what}`)).length, 0);
 
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent title="Keyboard shortcuts" data-testid="shortcuts-dialog" className="w-[min(860px,calc(100vw-2rem))]">
-        <div className="grid grid-cols-1 gap-x-8 gap-y-5 overflow-y-auto px-4 pt-1 pb-5 min-[720px]:grid-cols-3">
-          {SHORTCUTS.map((group) => (
-            <section key={group.title}>
-              <h3 className="pb-1.5 text-[14px] font-medium text-ink">{group.title}</h3>
-              <dl className="text-[13.5px]">
-                {group.keys.map(([keys, what]) => (
-                  <div key={keys} className="flex min-h-7 items-center gap-3">
-                    <dt className="flex-1 text-ink-muted">{what}</dt>
-                    <dd className="whitespace-nowrap text-ink">{keys}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          ))}
-        </div>
+        <ShortcutLists className="overflow-y-auto px-4 pt-1 pb-5 min-[720px]:grid-cols-3" />
       </DialogContent>
     </Dialog>
   );

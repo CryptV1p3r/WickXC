@@ -207,10 +207,11 @@ test('a page breaks alone, and the chart is behind it', async ({ page }) => {
   for (const [id, mark, part] of [
     ['screener', 'screener-panel', 'Screener'],
     ['heatmap', 'heatmap-page', 'This page'],
+    ['help', 'help-page', 'This page'],
   ] as const) {
     await test.step(id, async () => {
       await breakAt(page, `data-testid=${mark}`);
-      await openPage(page, id);
+      await (id === 'help' ? page.getByTestId('help-button').click() : openPage(page, id));
       await expect(stopped(page, part)).toBeVisible();
       await page.getByTestId('symbol-tab').first().click();
       await expect(stopped(page)).toHaveCount(0);
@@ -260,6 +261,14 @@ test('a window that breaks closes and says so', async ({ page }) => {
         await page.getByTestId('menu-chart-settings').click();
       },
       'That window',
+    ],
+    [
+      'tour',
+      async () => {
+        await page.getByTestId('help-button').click();
+        await page.getByTestId('help-tour').click();
+      },
+      'The tour',
     ],
   ] as const) {
     await test.step(mark, async () => {

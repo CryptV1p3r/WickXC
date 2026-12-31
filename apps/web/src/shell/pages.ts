@@ -23,12 +23,15 @@ const PAGE_MODULES = [
   'workspace',
 ] as const satisfies readonly ModuleId[];
 export type PageModule = (typeof PAGE_MODULES)[number];
-/** `home` is the new tab page. */
-export type PageId = 'home' | PageModule;
-export const PAGES: readonly PageId[] = ['home', ...PAGE_MODULES];
+/** Pages that are no panel: the new tab page and the help. */
+const OWN_PAGES = { home: 'New tab', help: 'Help' } as const;
+type OwnPage = keyof typeof OWN_PAGES;
+export type PageId = OwnPage | PageModule;
+export const PAGES: readonly PageId[] = ['home', 'help', ...PAGE_MODULES];
 
 export const isPageModule = (id: string): id is PageModule => (PAGE_MODULES as readonly string[]).includes(id);
-const isPage = (id: string): id is PageId => id === 'home' || isPageModule(id);
+const isOwnPage = (id: string): id is OwnPage => Object.hasOwn(OWN_PAGES, id);
+const isPage = (id: string): id is PageId => isOwnPage(id) || isPageModule(id);
 
 export const tabOf = (page: PageId): string => `page:${page}`;
 /** The page a tab shows, or `null` for a symbol's tab. */
@@ -37,7 +40,7 @@ export function pageOf(tab: string): PageId | null {
   return isPage(id) ? id : null;
 }
 
-export const pageTitle = (page: PageId): string => (page === 'home' ? 'New tab' : (MODULES.find((m) => m.id === page)?.label ?? page));
+export const pageTitle = (page: PageId): string => (isOwnPage(page) ? OWN_PAGES[page] : (MODULES.find((m) => m.id === page)?.label ?? page));
 
 export const MAX_TABS = 14;
 

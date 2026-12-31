@@ -222,7 +222,7 @@ test('chart types, scales and intervals change from the menu and the keyboard', 
   await page.keyboard.press('e');
   await expect(page.getByTestId('symbol-search-input')).toHaveValue('E');
   await page.keyboard.press('Escape');
-  await page.keyboard.press('?');
+  await page.keyboard.press('Control+/');
   await expect(page.getByTestId('shortcuts-dialog')).toBeVisible();
   await page.keyboard.press('Escape');
 

@@ -88,7 +88,16 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
 * Intervals: `src/shell/intervalGroups.ts` has the list, the names (`1D`, `1W`, `1M`) and the reading of what is typed (`readInterval`);
   `IntervalMenu` and the phone's `IntervalSheet` draw it. The dot is green only while that interval streams (`intervalLive` in `App.tsx`).
   Ticks and ranges are left out of the menu: they need every single trade of the past, and only those since the chart opened are known.
-* `?` or `Ctrl+/` lists the shortcuts: `shortcutOf` and `SHORTCUTS` in `QuickDialogs.tsx` hold the same keys, change both.
+* `Ctrl+/` lists the shortcuts and `?` opens the help page, which lists them too (`ShortcutLists`): `shortcutOf` and `SHORTCUTS` in
+  `QuickDialogs.tsx` hold the same keys, change both.
+* Help (`src/help/topics.ts`): names of buttons and menus stand in its texts as they are on screen, for the desktop and, where they differ, for the
+  phone (`phone`). Give a control another name, or build a new tool, and its topic changes too. Nothing but a reader finds a wrong name.
+* First tour (`src/tour`): it opens by itself for nobody. `EmptyState` offers it until it was taken or closed once (`qt.tour` in local storage), and
+  Help and the command palette start it again. A step ends when the user has done it on the app: `steps.ts` compares facts that `App.tsx` gathers
+  (`tourFacts`, memoized: an effect depends on it). The card finds its control by test id on every frame, takes the first of `at` that is
+  on screen and can be pressed, and hides while a dialog, menu or sheet is open. So a control that gets another test id needs it changed in `steps.ts`.
+* A light card on the dark page takes `data-light`, which swaps the tokens under it. Inside a `bg-panel-raised` box there the raised tokens are the
+  dark ones again (the `.bg-panel-raised > *` rule), so use `hover:bg-edge-strong` in it.
 * Shell: charts hide the Lightweight Charts logo (`attributionLogo: false`); the licence's attribution and link sit in
   the Data menu's About line instead, so keep them there. Canvas text names the fonts (`"IBM Plex Sans"`, `"IBM Plex
   Mono"`) and the service worker precaches the `woff2` files, so offline reloads keep the type.

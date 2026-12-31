@@ -60,6 +60,8 @@ import { useToolBar } from './mobile/toolBar.ts';
 import { ToolsSheet, type ToolAction } from './mobile/ToolsSheet.tsx';
 import { useMobile } from './mobile/useMobile.ts';
 import { useBackButton, usePhone } from './mobile/usePhone.ts';
+import { HelpPage } from './help/HelpPage.tsx';
+import type { HelpAction } from './help/topics.ts';
 import { useOfflineWorkspace } from './offline/useOfflineWorkspace.ts';
 import { WorkspacePanel } from './offline/WorkspacePanel.tsx';
 import { SmartAlertPanel } from './alerts/SmartAlertPanel.tsx';
@@ -116,6 +118,9 @@ import { SocialPanel } from './social/SocialPanel.tsx';
 import { EMPTY_ACTION, EmptyState as PanelEmpty } from './ui/EmptyState.tsx';
 import { MarketplacePanel } from './marketplace/MarketplacePanel.tsx';
 import { StrategyTester } from './tester/StrategyTester.tsx';
+import { TourCard } from './tour/TourCard.tsx';
+import type { TourFacts } from './tour/steps.ts';
+import { useTour } from './tour/useTour.ts';
 import { entryTypeAt, executionSymbol, fillMarkers, shownLines, tradesOn, type EntryType, type OrderLine, type Side } from './trade/orders.ts';
 import { OrderQuestionDialog } from './trade/OrderQuestionDialog.tsx';
 import { TradePanel, type TicketDraft } from './trade/TradePanel.tsx';
@@ -736,6 +741,27 @@ export function App() {
     [workspace.panes, roomFor],
   );
 
+  // The first tour looks at what the user does on the app itself.
+  const orderIds = orders.loaded ? orders.brackets.map((b) => b.order.order_id).join('\n') : null;
+  const indicatorCount = workspace.panes.reduce((sum, pane) => sum + pane.indicators.length, 0);
+  const tourPage = mobile ? phone.page : page;
+  const tourMarket = activePane?.instrument ?? null;
+  const chartedMarket = active === undefined ? null : tourMarket;
+  const accountStopped = orders.safeguards !== null && orders.safeguards.stopped !== null;
+  const tourFacts = useMemo(
+    (): TourFacts => ({
+      ...{ phone: mobile, page: tourPage, market: tourMarket, charted: chartedMarket, indicators: indicatorCount },
+      ...{ oms: omsSession.status, venue: orders.venue, simulated: orders.simulated, stopped: accountStopped, symbol: executionSymbol(tourMarket) },
+      orders: orderIds === null ? null : orderIds.split('\n').filter(Boolean),
+    }),
+    [mobile, tourPage, tourMarket, chartedMarket, indicatorCount, omsSession.status, orders.venue, orders.simulated, accountStopped, orderIds],
+  );
+  const tour = useTour(tourFacts);
+  const startTour = useCallback(() => {
+    toChart();
+    tour.start();
+  }, [toChart, tour.start]);
+
   const canStop = orders.connected && orders.safeguards !== null && orders.safeguards.stopped === null;
   const stopTrading = useRef(orders.stopTrading);
   stopTrading.current = orders.stopTrading;
@@ -833,7 +859,14 @@ export function App() {
       title: 'Remove all indicators from this chart',
       run: () => dispatch({ type: 'indicators', pane, ids: [] }),
     });
-    const pages = PAGES.map((id): Command => ({ id: `page/${id}`, group: 'Page', title: id === 'home' ? pageTitle(id) : `${pageTitle(id)} in a tab`, keywords: 'open full tab', run: () => openPage(id) }));
+    const pages = PAGES.map((id): Command => ({
+      id: `page/${id}`,
+      group: 'Page',
+      title: id === 'home' || id === 'help' ? pageTitle(id) : `${pageTitle(id)} in a tab`,
+      keywords: id === 'help' ? 'manual guide how question support' : 'open full tab',
+      run: () => openPage(id),
+    }));
+    pages.push({ id: 'tour/start', group: 'Page', title: 'Take the tour', keywords: 'guide start help first steps', run: startTour });
     // Whatever else a command does, it does to the chart.
     return [
       ...list.map((c) =>
@@ -849,7 +882,7 @@ export function App() {
       ),
       ...pages,
     ];
-  }, [workspace.active, workspace.layoutId, workspace.sync, activePane, seriesCatalog, indicatorSpecs, scriptSpecs, sessionSetup, setRightPanel, openPage, openDock, toChart, canStop]);
+  }, [workspace.active, workspace.layoutId, workspace.sync, activePane, seriesCatalog, indicatorSpecs, scriptSpecs, sessionSetup, setRightPanel, openPage, openDock, toChart, canStop, startTour]);
 
   const indicatorError = activeIndicators.errors[0] ?? (core.status === 'failed' ? core.error : null);
 
@@ -1110,8 +1143,30 @@ export function App() {
     charts.setMaximized(false);
   };
 
+  /** Opens what an answer of the help page is about. */
+  const onHelpAction = (action: HelpAction) => {
+    if (action === 'tour') return startTour();
+    if (action === 'account') return openOmsMenu();
+    if (action === 'symbol') return setSymbolSearch('');
+    if (typeof action === 'object' && 'page' in action) return openPage(action.page);
+    // The rest is about the chart. On a phone a panel is a page over the help, and going back leads here again.
+    if (!mobile || typeof action === 'string') toChart();
+    if (typeof action === 'object') return 'panel' in action ? setRightPanel(action.panel) : openDock(action.dock);
+    switch (action) {
+      case 'live':
+        return liveSettings.enabled ? undefined : toggleLive();
+      case 'indicators':
+        return coreReady ? setIndicatorsOpen(true) : undefined;
+      case 'alert':
+        return active === undefined ? setRightPanel('alerts') : charts.newAlert(null);
+      case 'chart-settings':
+        return setDialog({ kind: 'chart' });
+    }
+  };
+
   const shortcuts: ShortcutActions = {
     ...charts.keys,
+    help: () => openPage('help'),
     escape: () => {
       replay.setPicking(false);
       charts.keys.escape();
@@ -1135,6 +1190,7 @@ export function App() {
   // A phone's back button closes what lies on top, from the last of these to the first.
   const over: (() => void)[] = [];
   if (mobile) {
+    if (tour.step !== null) over.push(tour.end);
     if (workspace.tool !== null && phone.page === null) over.push(() => dispatch({ type: 'tool', tool: null }));
     for (let i = 0; i < phone.depth; i += 1) over.push(phone.back);
     if (phone.sheet !== null) over.push(() => phone.setSheet(null));
@@ -1553,6 +1609,7 @@ export function App() {
       <EmptyState
         live={liveSettings.enabled}
         ready={startupDone}
+        onTour={tour.offered ? startTour : null}
         onLive={toggleLive}
         onSearch={() => setSymbolSearch('')}
         onFile={(e) => void onFile(e)}
@@ -1784,6 +1841,8 @@ export function App() {
             </div>
           </Scroll>
         );
+      case 'help':
+        return <HelpPage onAction={onHelpAction} />;
       case 'tester':
       case 'trade':
         return <Scroll>{dockContents(id)}</Scroll>;
@@ -1985,10 +2044,11 @@ export function App() {
           onSelect={(tab) => tabs.select(tab, showInstrument)}
           onClose={(tab) => tabs.close(tab, showInstrument)}
           onNew={() => openPage('home')}
+          onHelp={() => openPage('help')}
           live={activeLiveKey === null || activeInstrument === null ? null : { instrument: activeInstrument, tap: feed.tap, key: activeLiveKey }}
           account={
             <ErrorBoundary name="The account menu" view="icon">
-              <AccountMenu open={omsMenuOpen} onOpenChange={setOmsMenuOpen} onPalette={() => setPaletteOpen(true)} />
+              <AccountMenu open={omsMenuOpen} onOpenChange={setOmsMenuOpen} onPalette={() => setPaletteOpen(true)} onShortcuts={() => setDialog({ kind: 'shortcuts' })} />
             </ErrorBoundary>
           }
           notice={
@@ -2118,6 +2178,8 @@ export function App() {
                             setDock(id);
                           }}
                         />
+                      ) : page === 'help' ? (
+                        <HelpPage onAction={onHelpAction} />
                       ) : page === 'heatmap' ? (
                         <div className="@container h-full">{renderModule(page)}</div>
                       ) : (
@@ -2160,6 +2222,19 @@ export function App() {
         {/* What is around the charts and panels. The app itself goes on without it: orders, prices and alerts. */}
         <ErrorBoundary name="The page" hint="Your orders and alerts go on." resetOn={[mobile]}>
           {mobile ? phoneLayout : desktop}
+        </ErrorBoundary>
+        <ErrorBoundary {...closing('The tour', tour.end)} resetOn={[tour.step]}>
+          {tour.step !== null && (
+            <TourCard
+              tour={tour}
+              facts={tourFacts}
+              onChart={() => toChart()}
+              onHelp={() => {
+                tour.end();
+                openPage('help');
+              }}
+            />
+          )}
         </ErrorBoundary>
         <ErrorBoundary {...closing('The symbol search', () => setSymbolSearch(null))} resetOn={[symbolSearch]}>
           <SymbolSearch
@@ -2294,35 +2369,46 @@ function Fill({ children }: { children: ReactNode }) {
 interface EmptyStateProps {
   live: boolean;
   ready: boolean;
+  /** Starts the tour, for somebody who is here for the first time; `null` for everybody else. */
+  onTour: (() => void) | null;
   onLive: () => void;
   onSearch: () => void;
   onFile: (event: ChangeEvent<HTMLInputElement>) => void;
 }
 
-function EmptyState({ live, ready, onLive, onSearch, onFile }: EmptyStateProps) {
+function EmptyState({ live, ready, onTour, onLive, onSearch, onFile }: EmptyStateProps) {
+  const first = ready && onTour !== null;
+  const quiet = 'bg-panel-raised text-ink hover:bg-panel-hover';
+  const primary = 'bg-accent font-medium text-canvas hover:bg-accent-strong';
   return (
     <div data-testid="empty-state" className="flex h-full items-center justify-center p-6">
-      <div className="flex max-w-md flex-col items-center gap-4 text-center">
-        <BrandMark className="size-10 text-ink-faint" />
+      <div className="flex max-w-[540px] flex-col items-center gap-4 text-center">
+        <BrandMark className={cn('size-10', first ? 'text-ink' : 'text-ink-faint')} />
         {live ? (
           <p className="text-[14px] text-ink-muted">Loading live bars…</p>
         ) : (
           <>
-            <div className="space-y-1.5">
-              <h1 className="text-[16px] font-semibold text-ink">{ready ? 'Nothing charted yet' : 'Opening your workspace…'}</h1>
+            <div className="max-w-md space-y-1.5">
+              <h1 className={cn('font-semibold text-ink', first ? 'text-[20px]' : 'text-[16px]')}>{first ? 'Welcome to WickXC' : ready ? 'Nothing charted yet' : 'Opening your workspace…'}</h1>
               <p className="text-[14px] leading-relaxed text-ink-muted">
-                Stream a crypto market for free, or open bars you already have: a JSON array of NormalizedBar rows, or a CSV, Parquet or Arrow file{' '}
-                {onPhone() ? 'under Tools, Data and files' : 'from the Data menu'}.
+                {first
+                  ? 'Take the tour: pick a market, add an indicator and place a paper trade, with play money. Or start on your own and stream a crypto market or open bars you have.'
+                  : `Stream a crypto market for free, or open bars you already have: a JSON array of NormalizedBar rows, or a CSV, Parquet or Arrow file ${onPhone() ? 'under Tools, Data and files' : 'from the Data menu'}.`}
               </p>
             </div>
             <div className="touch flex flex-wrap items-center justify-center gap-2 phone:w-full phone:max-w-72 phone:flex-col phone:items-stretch phone:[&>*]:justify-center phone:[&>*]:text-[16px]">
-              <button type="button" data-testid="empty-live" className="h-8 rounded-md bg-accent px-3 text-[14px] font-medium text-canvas hover:bg-accent-strong" onClick={onLive}>
+              {first && (
+                <button type="button" data-testid="empty-tour" className={cn('h-8 rounded-md px-3 text-[14px]', primary)} onClick={onTour}>
+                  Take the tour
+                </button>
+              )}
+              <button type="button" data-testid="empty-live" className={cn('h-8 rounded-md px-3 text-[14px]', first ? quiet : primary)} onClick={onLive}>
                 Turn on Live
               </button>
-              <button type="button" className="h-8 rounded-md bg-panel-raised px-3 text-[14px] text-ink hover:bg-panel-hover" onClick={onSearch}>
+              <button type="button" className={cn('h-8 rounded-md px-3 text-[14px]', quiet)} onClick={onSearch}>
                 Search symbols
               </button>
-              <label className="flex h-8 cursor-pointer items-center rounded-md bg-panel-raised px-3 text-[14px] text-ink hover:bg-panel-hover phone:h-10">
+              <label className={cn('flex h-8 cursor-pointer items-center rounded-md px-3 text-[14px] phone:h-10', quiet)}>
                 Open bars (JSON)
                 <input type="file" accept="application/json,.json" className="sr-only" onChange={onFile} />
               </label>
