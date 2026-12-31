@@ -95,9 +95,9 @@ test('finds a company by its name or ticker, and remembers it', async ({ page })
   expect(await value(page, 'net_income', 2)).toBe(figure('QBAY', 'net_income', 'FY', '2022-12-31')?.value);
   await expect(page.getByTestId('fundamentals-by-class')).toContainText('market cap and P/S are missing');
 
-  // A fund files no figures: that is an answer, not a failure.
+  // A fund files no figures: that is an answer, not a failure. The page gives it once the lake is open, because an import may hold some.
   await find(page, 'quiet meadow');
-  await expect(page.getByTestId('fundamentals-empty')).toContainText('The SEC has no financial statements of it');
+  await expect(page.getByTestId('fundamentals-empty')).toContainText('The SEC has no financial statements of it', { timeout: 20_000 });
   await expect(page.getByTestId('fundamentals-status')).toHaveAttribute('data-failed', '0');
 
   await find(page, 'KTCR');
