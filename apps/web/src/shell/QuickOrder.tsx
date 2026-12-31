@@ -1,3 +1,4 @@
+import { OctagonX } from 'lucide-react';
 import { useEffect, useState, type MouseEvent } from 'react';
 
 import type { Side } from '../trade/orders.ts';
@@ -14,8 +15,8 @@ interface QuickOrderProps {
   live: boolean;
   /** The market as the OMS names it. */
   symbol: string;
-  orders: Pick<Orders, 'connected' | 'simulated' | 'venue' | 'qtyOf' | 'setQty' | 'place' | 'placing'>;
-  /** Opens the ticket instead: signed out, or on a real account, where orders are confirmed. */
+  orders: Pick<Orders, 'connected' | 'simulated' | 'venue' | 'qtyOf' | 'setQty' | 'place' | 'placing' | 'safeguards' | 'stopTrading' | 'stopping'>;
+  /** Opens the ticket instead: signed out, on a real account, where orders are confirmed, or while trading is stopped. */
   onTicket: (side: Side, price: number | null) => void;
 }
 
@@ -23,6 +24,7 @@ interface QuickOrderProps {
  * Sell and buy buttons under the legend, with the spread between them. While the OMS is connected
  * they are lit, hold the quantity, and on a simulated venue one press sends a market order at
  * the bid or ask (the last price without a book). Otherwise they open the ticket on that side.
+ * The button at their end stops trading; while it is stopped they are unlit and say so.
  */
 export function QuickOrder({ best, last, live, symbol, orders, onTicket }: QuickOrderProps) {
   const [book, setBook] = useState<{ bid: number | null; ask: number | null }>({ bid: null, ask: null });
@@ -44,7 +46,8 @@ export function QuickOrder({ best, last, live, symbol, orders, onTicket }: Quick
   const ask = book.ask ?? last;
   const spread = book.bid !== null && book.ask !== null ? book.ask - book.bid : null;
 
-  const lit = orders.connected;
+  const stopped = orders.connected && orders.safeguards !== null && orders.safeguards.stopped !== null;
+  const lit = orders.connected && !stopped;
   const instant = lit && orders.simulated;
   const qty = orders.qtyOf(symbol, last);
   const valid = readQty(qty) !== null;
@@ -56,11 +59,13 @@ export function QuickOrder({ best, last, live, symbol, orders, onTicket }: Quick
   };
   const button = (side: Side, price: number | null) => {
     const buys = side === 'BUY';
-    const says = instant
-      ? `${buys ? 'Buy' : 'Sell'} ${qty} ${symbol} at the market now, with a stop 0.5% and a target 1% away`
-      : lit
-        ? `${buys ? 'Buy' : 'Sell'} on ${orders.venue}: a real account, so the ticket opens first`
-        : `Open the ticket to ${buys ? 'buy' : 'sell'}. Connect the OMS to trade from here.`;
+    const says = stopped
+      ? 'Trading is stopped on this account. The trade panel says why.'
+      : instant
+        ? `${buys ? 'Buy' : 'Sell'} ${qty} ${symbol} at the market now, with a stop 0.5% and a target 1% away`
+        : lit
+          ? `${buys ? 'Buy' : 'Sell'} on ${orders.venue}: a real account, so the ticket opens first`
+          : `Open the ticket to ${buys ? 'buy' : 'sell'}. Connect the OMS to trade from here.`;
     return (
       <button
         type="button"
@@ -83,7 +88,7 @@ export function QuickOrder({ best, last, live, symbol, orders, onTicket }: Quick
   };
 
   return (
-    <div data-testid="quick-order" data-state={instant ? 'instant' : lit ? 'ticket' : 'off'} className="tnum flex items-stretch gap-px overflow-hidden rounded-lg text-[13px] leading-none">
+    <div data-testid="quick-order" data-state={stopped ? 'stopped' : instant ? 'instant' : lit ? 'ticket' : 'off'} className="tnum flex items-stretch gap-px overflow-hidden rounded-lg text-[13px] leading-none">
       {button('SELL', bid)}
       {lit ? (
         <span className="flex flex-col items-center justify-center gap-1 bg-panel-raised px-1 py-1">
@@ -107,10 +112,25 @@ export function QuickOrder({ best, last, live, symbol, orders, onTicket }: Quick
             onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && e.currentTarget.blur()}
           />
         </span>
+      ) : stopped ? (
+        <span className="grid place-items-center bg-panel-raised/90 px-2 text-[12px] font-medium text-down">Stopped</span>
       ) : (
         spread !== null && <span className="grid min-w-9 place-items-center bg-panel-raised/90 px-2 text-[12px] text-ink-faint">{formatSpread(spread)}</span>
       )}
       {button('BUY', ask)}
+      {lit && orders.safeguards !== null && (
+        <button
+          type="button"
+          data-testid="quick-stop"
+          aria-label="Stop trading"
+          title="Stop trading: cancel every order, close every position and refuse new orders"
+          disabled={orders.stopping}
+          className="grid w-7 place-items-center bg-panel-raised text-ink-muted hover:bg-panel-hover hover:text-down disabled:opacity-40"
+          onClick={orders.stopTrading}
+        >
+          <OctagonX className="size-4" strokeWidth={1.8} />
+        </button>
+      )}
     </div>
   );
 }

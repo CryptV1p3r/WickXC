@@ -33,6 +33,31 @@ client ── HTTP / WebSocket ──▶ api.py ──▶ engine.py ──▶ ma
   the bracket ended, is applied: the bracket reopens and manages what was bought. Cancelled
   entries and targets are looked up once more after 5 s for this reason.
 
+## What an account may lose
+
+Three protections belong to an account (`safeguards.py`) and hold for everything that sends orders for
+it: the app, armed alerts, copied strategies, orders queued offline and programs. What closes or
+protects a position always goes through.
+
+* **Daily loss limit.** A day's result is what the account's brackets made since 00:00 UTC, open
+  positions at the last price included, after fees and with the size of a futures contract. When the
+  loss reaches the limit, every order is cancelled, every position is closed at the market and new
+  orders are refused until the next 00:00 UTC. That stop cannot be lifted early, and a new limit does
+  not lift it either. Prices can jump and closing costs something, so the loss can end above the limit.
+* **Largest order.** Quantity × price × contract size of one new order: the price is the most the order
+  can pay, or the venue's own where nothing bounds it (a market order, a limit sell), never the one the
+  client wrote beside a market order. Without a current price the order is refused. A waiting entry cannot
+  be moved past the limit.
+* **Stop.** Cancels every order, closes every position at the market (or leaves them to their stops and
+  targets with `close_positions: false`) and refuses new orders until the account is resumed, also after
+  a restart. An entry that fills late on a stopped account is closed again.
+
+Both limits are in dollars, and dollar coins (USDT, USDC and others) count one for one. An account with a
+limit opens nothing on a market priced in something else; one that was open already is named in
+`not_counted`. Real and simulated venues are counted apart and either one can reach the limit, so a gain on
+paper never hides a loss of real money. Only brackets of this server are counted and closed, not positions
+opened elsewhere at the venue.
+
 Policies per bracket: multi-leg take-profit allocations, breakeven ratchet (after N targets or at
 an R multiple, with offset), percentage and ATR trailing stops (ATR from the Rust indicator core
 on live bars seeded from venue history), and synthetic (server-side) stops where the venue locks
@@ -209,6 +234,7 @@ limit says which one it is:
 | Open `/v1/stream` sockets | 20 per user (closed with 4429); one that falls 1,000 updates behind is closed with 4408 |
 | Rooms | 100 per user; a document 8 MiB, all documents of a user 64 MiB, a comment 12,000 bytes |
 | Offline workspace | 2,000 orders in the document, 50 placed per turn; an order and its result leave after 30 days |
+| Loss of a day and worth of one order | what the account's owner set (none at first), see "What an account may lose"; holds for the administrator too |
 | Listings | `marketplace.max_listings` (50) per creator; `limit` and `offset` page through the list |
 | Copy subscriptions | 20 active per user, one per listing, account and venue |
 | Track records | one verification at a time, 6 an hour per user and 60 an hour per provider; 200 records kept |
@@ -227,6 +253,8 @@ The limits per user do not apply to the administrator; the sizes of documents do
 | PATCH | `/v1/brackets/{id}/stop`, `/targets/{leg}` | Move the stop or a target |
 | PATCH | `/v1/brackets/{id}/entry` | Move a waiting entry (`entry_price`); `shift_exits` takes the stop and targets along. Refused once it has started to fill, and for a trigger the market has already passed |
 | POST | `/v1/accounts/{account}/cancel-all` | Cancel every active bracket of the account |
+| GET / PUT | `/v1/accounts/{account}/safeguards` | Today's result, both limits and whether the account is stopped; replace the limits (`daily_loss_limit` and `max_order_value` in dollars, both named, `null` for none). 422 for a limit that today's loss has reached already |
+| POST | `/v1/accounts/{account}/stop`, `/resume` | Stop trading (`close_positions`, on by default); take orders again. Orders refused by a stop or a limit get 422 with the reason |
 | GET | `/v1/accounts/{account}/positions` | `PortfolioPosition` rows from the venues |
 | GET | `/v1/accounts/{account}/fills` | Executions, newest first (`venue`, `symbol`, `since`, `limit`): role, side, quantity, price, fee and time |
 | GET | `/v1/accounts/{account}/export/{brackets,positions}` | Account-linked export as canonical Parquet, CSV or Arrow (`format=`), importable by both SDKs and the browser lake |
@@ -250,7 +278,7 @@ The limits per user do not apply to the administrator; the sizes of documents do
 | GET | `/v1/push/vapid` | The VAPID public key for `pushManager.subscribe` |
 | GET / POST / DELETE | `/v1/push/subscriptions` | Web Push subscriptions |
 | POST | `/v1/push/test` | Send a test notification to every subscription |
-| WS | `/v1/stream` | Bracket updates, screener alert and smart alert events; closes with 4401 when the caller's access ends, 4408 when it does not keep up, 4429 over the number of sockets |
+| WS | `/v1/stream` | Bracket updates, changes of an account's limits and stop (`safeguards`), screener alert and smart alert events; closes with 4401 when the caller's access ends, 4408 when it does not keep up, 4429 over the number of sockets |
 
 ## Tests
 

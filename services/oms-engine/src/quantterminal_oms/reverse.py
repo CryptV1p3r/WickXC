@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from quantterminal import BracketOrder
 
-from .domain import BracketPolicy, FlattenRequested
+from .domain import BracketPolicy, FlattenRequested, opposite
 from .engine import Engine
 from .machine import InvalidRequestError, ManagedBracket
 from .numeric import to_step
@@ -117,7 +117,8 @@ async def reverse(engine: Engine, order_id: str, *, wait_s: float = CLOSE_WAIT_S
     """Closes the position of a bracket and opens it the other way.
 
     Raises ``InvalidRequestError`` when there is nothing to turn around, or when the venue refuses
-    the new order (the position is closed then, and the message says so), and
+    the new order (the position is closed then, and the message says so), ``SafeguardError`` before
+    anything is closed when the limits or a stop of the account rule the new order out, and
     ``StillClosingError`` when the close takes longer than ``wait_s``.
     """
     before = engine.get(order_id)
@@ -130,6 +131,8 @@ async def reverse(engine: Engine, order_id: str, *, wait_s: float = CLOSE_WAIT_S
         raise InvalidRequestError(
             f"{before.order.venue} is a spot venue: it cannot sell more than the account holds"
         )
+    # The limits of the account speak before anything is closed.
+    await engine.require_reversal(before, opposite(before.order.side), qty)
 
     changed = asyncio.Event()
 

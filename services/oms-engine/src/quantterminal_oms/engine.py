@@ -16,6 +16,10 @@ the engine keeps a bracket protected through venue outages without ever double-p
 A cancel can cross a fill. A fill reported for a bracket that has ended brings the bracket back,
 and every cancelled entry or take-profit is looked up once more a few seconds later, in case the
 venue's stream never reported the fill.
+
+An account can have limits and be stopped (:mod:`quantterminal_oms.safeguards`). A new bracket is
+checked against them right before it is stored, with nothing awaited in between, and every price and
+every committed step asks whether the account has to be stopped or a bracket still has to end.
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ from .domain import (
     PriceUpdate,
     RetryDue,
     SendFailed,
+    Side,
     StopMoveRequested,
     TargetMoveRequested,
     VenueOrder,
@@ -61,8 +66,9 @@ from .machine import (
     step,
 )
 from .marketdata import AtrFeed
+from .safeguards import Safeguards, SafeguardsView, highest_price
 from .store import DuplicateFillError, Store
-from .venues.base import ExecutionPreview, PreviewRequest, Venue
+from .venues.base import ExecutionPreview, PreviewRequest, Venue, VenueConfigError
 
 log = logging.getLogger("quantterminal_oms.engine")
 
@@ -74,6 +80,7 @@ UserRequest = (
     | EntryMoveRequested
 )
 Listener = Callable[[ManagedBracket], None]
+SafeguardListener = Callable[[SafeguardsView], None]
 Guard = Callable[[UserRequest], None]
 """Raises ``InvalidRequestError`` for a user request another part of the server must refuse."""
 
@@ -83,6 +90,9 @@ closed by hand since (streams replay past fills when they connect)."""
 CONFIRM_ATTEMPTS = 5
 MAX_ACTIVE = 200
 """Active brackets of one account: every price works through all of them on its market."""
+QUOTE_WAIT_S = 10.0
+"""How long a venue may take to say what an order would pay, for the largest order allowed."""
+NEW_DAY_S = 60.0
 
 
 def now_ms() -> int:
@@ -142,7 +152,14 @@ class Engine:
         self._background: set[asyncio.Task[None]] = set()
         self._quiet_saved: dict[str, int] = {}
         self._dirty: set[str] = set()
+        self.safeguards = Safeguards(
+            store, clock, lambda name: name in self.venues and self.venues[name].simulated
+        )
+        self._days: asyncio.Task[None] | None = None
+        self._ending: set[str] = set()
+        """Accounts whose brackets are being ended because they are stopped."""
         self._listeners: list[Listener] = []
+        self._safeguard_listeners: list[SafeguardListener] = []
         self._guards: list[Guard] = []
         self._batches = 0
         self._subscribed: set[tuple[str, str]] = set()
@@ -164,6 +181,17 @@ class Engine:
                 self._schedule_resync(b.order_id, order.client_id, delay=0.0)
         if self.audit_s:
             self._audit = asyncio.get_running_loop().create_task(self._audit_loop(self.audit_s))
+        self._days = asyncio.get_running_loop().create_task(self._day_loop())
+        for account_id in self.safeguards.stopped_accounts():
+            log.warning("account %s is stopped: it takes no new orders", account_id)
+            await self._end_brackets(account_id)
+
+    async def _day_loop(self) -> None:
+        """Starts each day on time, also when no price arrives."""
+        while True:
+            left_s = (self.safeguards.day_ends_at - self.clock()) / 1000
+            await asyncio.sleep(min(max(left_s, 0.0) + 0.01, NEW_DAY_S))
+            self._new_day()
 
     async def _audit_loop(self, every_s: float) -> None:
         """Looks every working order up again now and then: a venue stream that dropped a
@@ -188,6 +216,9 @@ class Engine:
         if self._audit is not None:
             tasks.append(self._audit)
             self._audit = None
+        if self._days is not None:
+            tasks.append(self._days)
+            self._days = None
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -216,6 +247,11 @@ class Engine:
         self._listeners.append(listener)
         return lambda: self._listeners.remove(listener)
 
+    def listen_safeguards(self, listener: SafeguardListener) -> Callable[[], None]:
+        """Calls ``listener`` whenever the limits or the stop of an account change."""
+        self._safeguard_listeners.append(listener)
+        return lambda: self._safeguard_listeners.remove(listener)
+
     def guard(self, guard: Guard) -> None:
         """Asks ``guard`` about every user request before the bracket sees it."""
         self._guards.append(guard)
@@ -228,9 +264,12 @@ class Engine:
         """Accepts a new bracket. A bracket with a ``strategy_hash`` goes to a live venue only
         if the graduation lock holds a current passing validation of that strategy on that
         market (without a lock, only to simulated venues); raises ``StrategyNotGraduatedError``
-        otherwise."""
+        otherwise. Raises ``SafeguardError`` if the account is stopped or the order is over its
+        limits."""
         venue = self._venue(order.venue)
         venue.require_account(order.account_id)
+        self._new_day()
+        self.safeguards.require_open(order.account_id)
         now = self.clock()
         if self.graduation is not None:
             self.graduation.require(
@@ -252,7 +291,9 @@ class Engine:
                 f"account {order.account_id} has {active} active brackets, the most this server"
                 " manages for one account"
             )
+        price = await self._entry_price(b)
         async with self._locks[b.order_id]:
+            self.safeguards.require(order.account_id, b.spec, b.order.qty, price)
             commands = start(b, now)
             self.store.create(b, commands)
             self._remember(b)
@@ -266,10 +307,64 @@ class Engine:
         if event.order_id not in self._brackets:
             self.store.load(event.order_id)  # raises UnknownBracketError for unknown ids
             raise InvalidRequestError(f"bracket {event.order_id} is closed")
+        if isinstance(event, EntryMoveRequested):
+            self.safeguards.require_move(self._brackets[event.order_id], event)
         for guard in self._guards:
             guard(event)
         await self._apply(event.order_id, event, raise_invalid=True)
         return self._brackets.get(event.order_id) or self.store.load(event.order_id)
+
+    # -- limits and the stop ----------------------------------------------------------------------
+
+    def account_safeguards(self, account_id: str) -> SafeguardsView:
+        self._new_day()
+        return self.safeguards.view(account_id, self._brackets.values())
+
+    def limit_account(
+        self, account_id: str, *, daily_loss_limit: float | None, max_order_value: float | None
+    ) -> SafeguardsView:
+        """Replaces both limits of an account. Orders that are waiting already stay as they are."""
+        self._require_known(account_id)
+        self._new_day()
+        self.safeguards.set_limits(
+            account_id,
+            daily_loss_limit=daily_loss_limit,
+            max_order_value=max_order_value,
+            active=self._brackets.values(),
+        )
+        return self._tell(account_id)
+
+    async def stop_account(
+        self, account_id: str, *, close_positions: bool = True
+    ) -> SafeguardsView:
+        """Refuses new orders for the account from now on, cancels those that wait and, unless
+        ``close_positions`` is off, closes its positions at the market. Only brackets of this
+        server are touched: a position opened elsewhere is not its to close."""
+        self._require_known(account_id)
+        self._new_day()
+        self.safeguards.stop(account_id, close_positions=close_positions)
+        log.warning("account %s was stopped by its owner", account_id)
+        await self._end_brackets(account_id)
+        return self._tell(account_id)
+
+    def resume_account(self, account_id: str) -> SafeguardsView:
+        """Takes orders again. A stop by the daily loss limit ends only with its day."""
+        self._require_known(account_id)
+        self._new_day()
+        self.safeguards.resume(account_id)
+        log.warning("account %s was resumed by its owner", account_id)
+        return self._tell(account_id)
+
+    async def require_reversal(self, b: ManagedBracket, side: Side, qty: float) -> None:
+        """Raises ``SafeguardError`` if the account may not open ``qty`` the other way now."""
+        account_id = b.order.account_id
+        self.safeguards.require_open(account_id)
+        price = (
+            await self._market_price(b, side, qty)
+            if self.safeguards.needs_price(account_id)
+            else None
+        )
+        self.safeguards.require(account_id, b.spec, qty, price)
 
     def get(self, order_id: str) -> ManagedBracket:
         return self._brackets.get(order_id) or self.store.load(order_id)
@@ -334,8 +429,11 @@ class Engine:
         return False
 
     async def _on_price(self, event: PriceUpdate) -> None:
+        self._new_day()
+        self.safeguards.saw(event.venue, event.symbol, event.price)
         updates: list[AtrUpdate] = self.atr.on_price(event)
-        for b in [b for b in self._brackets.values() if _on(b, event.venue, event.symbol)]:
+        brackets = [b for b in self._brackets.values() if _on(b, event.venue, event.symbol)]
+        for b in brackets:
             try:
                 await self._apply(b.order_id, event)
                 for update in updates:
@@ -343,16 +441,29 @@ class Engine:
                         await self._apply(b.order_id, update)
             except Exception:  # the other brackets on this instrument still need the price
                 log.exception("bracket %s: price %s was not applied", b.order_id, event.price)
+        for account_id in {b.order.account_id for b in brackets}:
+            await self._keep_limits(account_id)
 
     async def _apply(self, order_id: str, event: Event, *, raise_invalid: bool = False) -> None:
+        after = await self._step(order_id, event, raise_invalid)
+        # After a price, all brackets of the market are looked at together (`_on_price`).
+        if after is not None and not isinstance(event, PriceUpdate):
+            await self._keep_limits(after.order.account_id)
+
+    async def _step(
+        self, order_id: str, event: Event, raise_invalid: bool
+    ) -> ManagedBracket | None:
+        """Takes one event through the state machine; the new state if it was committed."""
+        self._new_day()
         async with self._locks[order_id]:
             current = self._brackets.get(order_id)
+            reopens = current is None
             if current is None:
                 if not isinstance(event, OrderFilled):
-                    return
+                    return None
                 current = self.store.load(order_id)
             if isinstance(event, OrderFilled) and self.store.has_fill(order_id, event.trade_id):
-                return
+                return None
             nxt = current.model_copy(deep=True)
             try:
                 commands = step(nxt, event)
@@ -360,20 +471,22 @@ class Engine:
                 if raise_invalid:
                     raise
                 log.warning("bracket %s refused %s", order_id, event.kind)
-                return
+                return None
             except InvariantViolationError:
                 log.exception(
                     "bracket %s: %s would break an invariant; dropped", order_id, event.kind
                 )
-                return
+                return None
             if not commands and _quiet(event, current, nxt):
                 self._brackets[order_id] = nxt
                 self._save_quietly(nxt)
-                return
+                return None
             try:
                 self.store.commit(nxt, event, commands)
             except DuplicateFillError:
-                return
+                return None
+            if reopens:
+                self.safeguards.reopened(current)
             self._quiet_saved[order_id] = nxt.updated_at
             self._dirty.discard(order_id)
             self._remember(nxt)
@@ -384,6 +497,7 @@ class Engine:
             self._wake_for_retry(nxt)
             if isinstance(event, OrderCancelled):
                 self._confirm_later(current, nxt, event.client_id)
+            return nxt
 
     # -- sending ----------------------------------------------------------------------------------
 
@@ -563,6 +677,88 @@ class Engine:
             wake(), name=f"retry-{b.order_id}"
         )
 
+    # -- keeping to the limits --------------------------------------------------------------------
+
+    def _new_day(self) -> None:
+        for account_id in self.safeguards.new_day(self._brackets.values()):
+            log.warning("account %s: a new day, orders are taken again", account_id)
+            self._tell(account_id)
+
+    async def _keep_limits(self, account_id: str) -> None:
+        """Stops the account if its loss has reached the daily limit, and ends what a stopped
+        account still has working (a fill that came late, a bracket that could not be ended)."""
+        if not self.safeguards.watches(account_id):
+            return
+        if self.safeguards.check_loss(account_id, self._brackets.values()):
+            log.warning("account %s reached its daily loss limit: closing everything", account_id)
+            self._tell(account_id)
+        await self._end_brackets(account_id)
+
+    async def _end_brackets(self, account_id: str) -> None:
+        if account_id in self._ending or self.safeguards.stopped(account_id) is None:
+            return
+        self._ending.add(account_id)
+        try:
+            asked: set[str] = set()
+            while (event := self._next_to_end(account_id, asked)) is not None:
+                asked.add(event.order_id)
+                try:
+                    await self._apply(event.order_id, event)
+                except Exception:  # the others still have to end; the next price tries it again
+                    log.exception("bracket %s could not be ended", event.order_id)
+        finally:
+            self._ending.discard(account_id)
+
+    def _next_to_end(
+        self, account_id: str, asked: set[str]
+    ) -> CancelRequested | FlattenRequested | None:
+        for b in self._brackets.values():
+            if b.order.account_id == account_id and b.order_id not in asked:
+                event = self.safeguards.ending(b)
+                if event is not None:
+                    return event
+        return None
+
+    async def _entry_price(self, b: ManagedBracket) -> float | None:
+        """The most a unit of a new entry can cost, if the account has a largest order size."""
+        if not self.safeguards.needs_price(b.order.account_id) or not b.spec.in_dollars:
+            return None
+        highest = highest_price(b)
+        if highest is not None:
+            return highest
+        market = await self._market_price(b, b.order.side, b.order.qty)
+        if market is None or b.order.entry_type == "MARKET":
+            return market
+        return max(market, b.order.entry_price, key=abs)  # a limit sell gets its price or more
+
+    async def _market_price(self, b: ManagedBracket, side: Side, qty: float) -> float | None:
+        """What a market order of ``qty`` pays per unit now, from the venue's book, or else the
+        last price seen. The price an order brings along is only what its sender wrote down."""
+        o = b.order
+        request = PreviewRequest(account_id=o.account_id, symbol=o.symbol, side=side, qty=qty)
+        try:
+            async with asyncio.timeout(QUOTE_WAIT_S):
+                quote = await self._venue(o.venue).preview(request)
+        except Exception as error:
+            log.warning("no quote for %s on %s: %s", o.symbol, o.venue, _describe(error))
+            return self.safeguards.last_price(o.venue, o.symbol)
+        enough = quote.fillable_qty >= qty
+        paid = quote.expected_avg_price if enough else quote.worst_price
+        return max(quote.mid_price, paid, key=abs)
+
+    def _require_known(self, account_id: str) -> None:
+        if not any(venue.holds(account_id) for venue in self.venues.values()):
+            raise VenueConfigError(f"no venue trades account {account_id}")
+
+    def _tell(self, account_id: str) -> SafeguardsView:
+        view = self.safeguards.view(account_id, self._brackets.values())
+        for listener in list(self._safeguard_listeners):
+            try:
+                listener(view)
+            except Exception:
+                log.exception("safeguard listener failed")
+        return view
+
     # -- helpers ----------------------------------------------------------------------------------
 
     def _spawn(self, work: Coroutine[Any, Any, None], name: str) -> None:
@@ -581,6 +777,7 @@ class Engine:
             self._by_client[client_id] = b.order_id
         if b.terminal:
             self._brackets.pop(b.order_id, None)
+            self.safeguards.finished(b)
             for client_id in b.orders:
                 self._by_client.pop(client_id, None)
                 self._attempts.pop(client_id, None)

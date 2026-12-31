@@ -556,10 +556,21 @@ class TradovateVenue(Venue):
             "name": str(contract["name"]),
             "tick": float(product["tickSize"]),
             "point_value": float(product["valuePerPoint"]),
+            "currency": await self._currency(product.get("currencyId")),
         }
         self._contracts[symbol] = info
         self._symbol_of[int(contract["id"])] = symbol
         return info
+
+    async def _currency(self, currency_id: int | None) -> str | None:
+        """What a product is priced in (``USD``), ``None`` if Tradovate does not say."""
+        if currency_id is None:
+            return None
+        try:
+            found = await self._rest("GET", "currency/item", params={"id": currency_id})
+        except VenueConfigError:
+            return None
+        return str(found["name"]) if found and found.get("name") else None
 
     def _refuse(self, symbol: str, reason: str) -> VenueConfigError:
         now = self.clock()
@@ -569,7 +580,14 @@ class TradovateVenue(Venue):
 
     async def instrument(self, symbol: str) -> InstrumentSpec:
         info = await self._contract(symbol)
-        return InstrumentSpec(symbol=symbol, tick_size=info["tick"], lot_size=1.0, min_qty=1.0)
+        return InstrumentSpec(
+            symbol=symbol,
+            tick_size=info["tick"],
+            lot_size=1.0,
+            min_qty=1.0,
+            multiplier=info["point_value"],
+            currency=info["currency"],
+        )
 
     async def subscribe(self, symbol: str) -> None:
         await self._contract(symbol)

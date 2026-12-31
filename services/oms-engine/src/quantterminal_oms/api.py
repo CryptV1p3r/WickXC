@@ -8,7 +8,8 @@ cannot set headers on them (:func:`quantterminal_oms.auth.socket_principal`); pr
 send ``?token=``, which the log shows masked.
 
 The stream carries ``{"type": "bracket"}`` updates and, when alerts are configured,
-``{"type": "alert"}`` (screener) and ``{"type": "smart_alert"}`` events. Alerts take English
+``{"type": "alert"}`` (screener) and ``{"type": "smart_alert"}`` events, and
+``{"type": "safeguards"}`` when the limits or the stop of an account change. Alerts take English
 only: the OMS compiles screens and rules itself and never runs SQL or code from a client (see
 :mod:`quantterminal_oms.alerts` and :mod:`quantterminal_oms.smart_alerts`). Smart alerts can
 carry a bracket that they send when armed (``/v1/smart-alerts/{id}/arm``) and notify by webhook
@@ -84,6 +85,7 @@ from .limits import Rate
 from .machine import InvalidRequestError, ManagedBracket
 from .notify import PushNotifier, PushSubscription
 from .reverse import StillClosingError, reverse
+from .safeguards import MAX_LIMIT, SafeguardsView
 from .smart_alerts import (
     BracketAction,
     SmartAlert,
@@ -103,6 +105,8 @@ STREAM_QUEUE = 1_000
 """Updates a stream may be behind before it is closed (4408)."""
 MAX_MOVES = 120
 """Moved stops, targets and entries of one user in a minute."""
+
+_Streamed = ManagedBracket | AlertEvent | SmartAlertEvent | SafeguardsView
 
 # -- request and response models ------------------------------------------------------------------
 
@@ -213,6 +217,18 @@ class GraduationIn(_Body):
     venue: str | None = None
     """Data venue of inline bars (selects the configured costs)."""
     timeframe: str | None = None
+
+
+class LimitsIn(_Body):
+    """Both limits of an account, in dollars; ``null`` for none. Neither can be left out, so that
+    changing one never drops the other by accident."""
+
+    daily_loss_limit: float | None = Field(gt=0, le=MAX_LIMIT)
+    max_order_value: float | None = Field(gt=0, le=MAX_LIMIT)
+
+
+class StopTradingIn(_Body):
+    close_positions: bool = True
 
 
 class StopIn(_Body):
@@ -903,6 +919,33 @@ def create_app(
                 continue  # already closing
         return out
 
+    @router.get("/v1/accounts/{account_id}/safeguards")
+    async def safeguards(account_id: str, who: Caller) -> SafeguardsView:
+        """The account's limits, today's result and whether it is stopped."""
+        own(who, account_id)
+        return engine.account_safeguards(account_id)
+
+    @router.put("/v1/accounts/{account_id}/safeguards")
+    async def set_limits(account_id: str, body: LimitsIn, who: Caller) -> SafeguardsView:
+        own(who, account_id)
+        return engine.limit_account(
+            account_id,
+            daily_loss_limit=body.daily_loss_limit,
+            max_order_value=body.max_order_value,
+        )
+
+    @router.post("/v1/accounts/{account_id}/stop")
+    async def stop_trading(account_id: str, body: StopTradingIn, who: Caller) -> SafeguardsView:
+        """Cancels every order, closes every position (or leaves them to their stops) and refuses
+        new orders until the account is resumed."""
+        own(who, account_id)
+        return await engine.stop_account(account_id, close_positions=body.close_positions)
+
+    @router.post("/v1/accounts/{account_id}/resume")
+    async def resume_trading(account_id: str, who: Caller) -> SafeguardsView:
+        own(who, account_id)
+        return engine.resume_account(account_id)
+
     @router.get("/v1/accounts/{account_id}/positions")
     async def positions(
         account_id: str, who: Caller, venue: str | None = None
@@ -1430,9 +1473,7 @@ def create_app(
             await socket.close(code=4429)
             return
         streams[who.user_id] += 1
-        queue: asyncio.Queue[ManagedBracket | AlertEvent | SmartAlertEvent] = asyncio.Queue(
-            maxsize=STREAM_QUEUE
-        )
+        queue: asyncio.Queue[_Streamed] = asyncio.Queue(maxsize=STREAM_QUEUE)
         ended = asyncio.Event()
         code = 4401
 
@@ -1443,7 +1484,7 @@ def create_app(
                 ended.set()
                 sender.cancel()  # nothing that is queued goes out any more
 
-        def put(item: ManagedBracket | AlertEvent | SmartAlertEvent) -> None:
+        def put(item: _Streamed) -> None:
             # A client that does not keep up starts again from the current brackets.
             if queue.full():
                 end(4408)
@@ -1454,7 +1495,12 @@ def create_app(
             if who.owns(b.order.account_id):
                 put(b)
 
+        def push_safeguards(view: SafeguardsView) -> None:
+            if who.owns(view.account_id):
+                put(view)
+
         unsubscribe = engine.listen(push)
+        unsubscribe_safeguards = engine.listen_safeguards(push_safeguards)
         unsubscribe_alerts = alerts.listen(put) if alerts is not None and who.admin else None
         unsubscribe_smart = (
             smart_alerts.listen(put) if smart_alerts is not None and who.admin else None
@@ -1490,6 +1536,7 @@ def create_app(
             if unsubscribe_identity is not None:
                 unsubscribe_identity()
             unsubscribe()
+            unsubscribe_safeguards()
             if unsubscribe_alerts is not None:
                 unsubscribe_alerts()
             if unsubscribe_smart is not None:
@@ -1504,9 +1551,11 @@ def create_app(
     return app
 
 
-def _stream_message(item: ManagedBracket | AlertEvent | SmartAlertEvent) -> dict[str, Any]:
+def _stream_message(item: _Streamed) -> dict[str, Any]:
     if isinstance(item, ManagedBracket):
         return {"type": "bracket", "data": BracketView.of(item).model_dump(mode="json")}
+    if isinstance(item, SafeguardsView):
+        return {"type": "safeguards", "data": item.model_dump(mode="json")}
     kind = "alert" if isinstance(item, AlertEvent) else "smart_alert"
     return {"type": kind, "data": item.model_dump(mode="json")}
 

@@ -6,6 +6,7 @@ import { useOms } from '../oms/session.tsx';
 import { OmsError, omsRequest } from '../screener/omsAlerts.ts';
 import { cn } from '../ui/cn.ts';
 import { ConnectOms, useOmsReady } from '../ui/ConnectOms.tsx';
+import { AccountGuard } from './AccountGuard.tsx';
 import { defaultExits, executionSymbol, placedText, stopEntryLimit, type BracketRow, type EntryType, type Side } from './orders.ts';
 import { readQty } from './quantity.ts';
 import type { Orders } from './useOrders.ts';
@@ -44,9 +45,9 @@ const field = 'h-7 w-full rounded-md bg-panel-raised px-2 text-[13px] text-ink t
 const label = 'flex flex-col gap-1 text-[13px] text-ink-faint';
 
 /**
- * Broker and paper OMS: a bracket ticket (entry, one take-profit, a stop) sent to the
- * server-side OMS, with a cost preview, the account's active brackets (cancel, flatten) and
- * its positions. Paper venues by default; the OMS sign-in is the top bar's (token in React state only).
+ * Broker and paper OMS: the account's limits and its stop, a bracket ticket (entry, one
+ * take-profit, a stop) sent to the server-side OMS, with a cost preview, the account's active
+ * brackets (cancel, flatten) and its positions. Paper venues by default; the OMS sign-in is the top bar's (token in React state only).
  */
 export function TradePanel({ instrument, lastPrice, draft, orders }: TradePanelProps) {
   const oms = useOms().session.connection;
@@ -96,6 +97,7 @@ export function TradePanel({ instrument, lastPrice, draft, orders }: TradePanelP
       ...(type === 'STOP_LIMIT' && Number.isFinite(px) ? { policy: { entry_limit_price: stopEntryLimit(side, px) } } : {}),
     };
   }, [account, venue, symbol, side, type, qty, entry, target, stop, lastPrice]);
+  const stopped = orders.safeguards !== null && orders.safeguards.stopped !== null;
   const problem =
     symbol === ''
       ? 'Enter a symbol'
@@ -129,12 +131,13 @@ export function TradePanel({ instrument, lastPrice, draft, orders }: TradePanelP
   }
 
   return (
-    <div data-testid="trade-panel" className="grid h-full min-h-0 grid-cols-[minmax(300px,340px)_1fr] text-[13px] phone:h-auto phone:grid-cols-1">
+    <div data-testid="trade-panel" className="grid h-full min-h-0 grid-cols-[minmax(300px,340px)_1fr] grid-rows-[auto_minmax(0,1fr)] text-[13px] phone:h-auto phone:grid-cols-1 phone:grid-rows-none">
+      <div className="col-span-full">{connected && <AccountGuard orders={orders} />}</div>
       <form
         className="flex min-h-0 flex-col gap-2 overflow-y-auto border-r border-panel-edge p-3 phone:gap-3 phone:border-r-0 phone:p-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (problem !== null) return;
+          if (problem !== null || stopped) return;
           void run(async () => {
             return placedText(await omsRequest<BracketRow>(oms, 'POST', '/v1/brackets', body));
           });
@@ -239,8 +242,8 @@ export function TradePanel({ instrument, lastPrice, draft, orders }: TradePanelP
           <button
             type="submit"
             data-testid="trade-submit"
-            disabled={!connected || busy || problem !== null}
-            title={!connected ? 'Connect the OMS first' : (problem ?? '')}
+            disabled={!connected || busy || stopped || problem !== null}
+            title={!connected ? 'Connect the OMS first' : stopped ? 'Trading is stopped on this account' : (problem ?? '')}
             className={cn('h-8 flex-1 rounded-md font-semibold disabled:opacity-40 phone:h-11 phone:text-[15px]', side === 'BUY' ? 'bg-up text-[#06120f] hover:brightness-110' : 'bg-down text-[#170707] hover:brightness-110')}
           >
             {side === 'BUY' ? 'Buy' : 'Sell'} {qty} {symbol}
@@ -259,7 +262,7 @@ export function TradePanel({ instrument, lastPrice, draft, orders }: TradePanelP
           </dl>
         )}
         <p data-testid="trade-message" className={cn('min-h-4 text-[13px]', (message === null ? orders.error !== null : message.tone === 'error') ? 'text-down' : 'text-ink-muted')}>
-          {message?.text ?? orders.error ?? (connected ? (problem ?? stopNote) : null)}
+          {message?.text ?? orders.error ?? (connected ? (stopped ? 'Trading is stopped on this account' : (problem ?? stopNote)) : null)}
         </p>
       </form>
       <div className="flex min-h-0 min-w-0 flex-col">

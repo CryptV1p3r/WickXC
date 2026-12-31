@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from quantterminal_oms.markets import same_market
+from quantterminal_oms.markets import is_dollar, quote_of, same_market
 
 
 @pytest.mark.parametrize(
@@ -49,3 +49,27 @@ def test_one_market_under_two_names(data: str, order: str) -> None:
 def test_two_markets(data: str, order: str) -> None:
     assert not same_market(data, order)
     assert not same_market(order, data)
+
+
+@pytest.mark.parametrize(
+    ("symbol", "currency", "dollar"),
+    [
+        ("BTC-USDT", "USDT", True),
+        ("BTCUSDC", "USDC", True),
+        ("BTC-PERP", "USD", True),
+        ("xyz:SP500-PERP", "USD", True),
+        ("BTC/USDT:USDT", "USDT", True),
+        ("BTC-USDE", "USDE", True),
+        ("ETH-BTC", "BTC", False),
+        ("ETH-BTC-PERP", "BTC", False),
+        ("BTC-EUR", "EUR", False),
+        ("ES-2026-03", None, False),
+        ("AAPL", None, False),
+        ("USDT", None, False),
+    ],
+)
+def test_the_currency_a_symbol_says_it_is_priced_in(
+    symbol: str, currency: str | None, dollar: bool
+) -> None:
+    assert quote_of(symbol) == currency
+    assert is_dollar(quote_of(symbol)) is dollar

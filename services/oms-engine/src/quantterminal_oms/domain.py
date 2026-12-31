@@ -11,6 +11,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .markets import is_dollar, quote_of
+
 Side = Literal["BUY", "SELL"]
 OrderRole = Literal["ENTRY", "TAKE_PROFIT", "STOP", "FLATTEN"]
 OrderType = Literal["MARKET", "LIMIT", "STOP_MARKET", "STOP_LIMIT"]
@@ -44,10 +46,22 @@ class InstrumentSpec(_Model):
     tick_size: float = Field(gt=0)
     lot_size: float = Field(gt=0)
     min_qty: float = Field(default=0.0, ge=0)
+    multiplier: float = Field(default=1.0, gt=0)
+    """What one unit gains when the price rises by one, in ``currency``: 50 for an ES future."""
+    currency: str | None = None
+    """What prices are in; ``None`` takes it from the symbol (``BTC-USDT``)."""
 
     @property
     def smallest_qty(self) -> float:
         return max(self.lot_size, self.min_qty)
+
+    @property
+    def priced_in(self) -> str | None:
+        return self.currency or quote_of(self.symbol)
+
+    @property
+    def in_dollars(self) -> bool:
+        return is_dollar(self.priced_in)
 
 
 class VenueCapabilities(_Model):

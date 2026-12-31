@@ -327,7 +327,7 @@ export function App() {
   const [messages, setMessages] = useState<readonly Toast[]>([]);
   /** What alerts of scripts said, oldest first, until the user has read it. */
   const [rung, setRung] = useState<readonly string[]>([]);
-  const notice = useCallback((text: string) => setMessages((list) => withToast(list, { text, panel: null, key: crypto.randomUUID(), stays: false })), []);
+  const notice = useCallback((text: string, stays = false) => setMessages((list) => withToast(list, { text, panel: null, key: stays ? text : crypto.randomUUID(), stays })), []);
   /** The message of an alert: a click opens its panel. */
   const alerted = useCallback((text: string, panel: ModuleId, key: string) => {
     const toast: Toast = { text, panel, key, stays: notices().keepAlerts };
@@ -731,6 +731,9 @@ export function App() {
     [workspace.panes, roomFor],
   );
 
+  const canStop = orders.connected && orders.safeguards !== null && orders.safeguards.stopped === null;
+  const stopTrading = useRef(orders.stopTrading);
+  stopTrading.current = orders.stopTrading;
   const commands = useMemo((): Command[] => {
     const list: Command[] = [];
     const pane = workspace.active;
@@ -812,6 +815,7 @@ export function App() {
       list.push({ id: `panel/${t.id}`, group: 'Panel', title: t.label, keywords: 'open show bottom dock', run: () => openDock(t.id) });
     }
     list.push({ id: 'panel/replay', group: 'Panel', title: 'Bar replay', keywords: 'open show bottom dock', run: () => openDock('replay') });
+    if (canStop) list.push({ id: 'trade/stop', group: 'Trade', title: 'Stop trading', keywords: 'cancel all orders close every position flatten panic kill switch', run: () => stopTrading.current() });
     for (const t of CHART_TYPES) {
       list.push({ id: `chart-type/${t}`, group: 'Chart type', title: CHART_TYPE_LABELS[t], keywords: 'style candles bars line area', run: () => dispatch({ type: 'chart-type', pane, chartType: t }) });
     }
@@ -828,7 +832,7 @@ export function App() {
     // Whatever else a command does, it does to the chart.
     return [
       ...list.map((c) =>
-        c.group === 'Panel' && !c.keywords?.includes('dock')
+        c.group === 'Trade' || (c.group === 'Panel' && !c.keywords?.includes('dock'))
           ? c
           : {
               ...c,
@@ -840,7 +844,7 @@ export function App() {
       ),
       ...pages,
     ];
-  }, [workspace.active, workspace.layoutId, workspace.sync, activePane, seriesCatalog, indicatorSpecs, scriptSpecs, sessionSetup, setRightPanel, openPage, openDock, toChart]);
+  }, [workspace.active, workspace.layoutId, workspace.sync, activePane, seriesCatalog, indicatorSpecs, scriptSpecs, sessionSetup, setRightPanel, openPage, openDock, toChart, canStop]);
 
   const indicatorError = activeIndicators.errors[0] ?? (core.status === 'failed' ? core.error : null);
 

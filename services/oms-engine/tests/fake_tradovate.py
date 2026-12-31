@@ -50,7 +50,13 @@ class FakeTradovate:
         self.no_quotes: set[str] = set()
         """Contracts whose quotes are refused (no market data subscription for them)."""
         self.quoted: list[str] = []
-        self.product = {"id": 2001, "name": "ES", "tickSize": 0.25, "valuePerPoint": 50.0}
+        self.product = {
+            "id": 2001,
+            "name": "ES",
+            "currencyId": 1,
+            "tickSize": 0.25,
+            "valuePerPoint": 50.0,
+        }
         self.last = 6_000.0
         self.orders: dict[int, dict[str, Any]] = {}
         self.versions: dict[int, list[dict[str, Any]]] = {}
@@ -328,6 +334,9 @@ class FakeTradovate:
 
     def _product_item(self, body: Any, params: dict[str, str]) -> Any:
         return self.product
+
+    def _currency_item(self, body: Any, params: dict[str, str]) -> Any:
+        return {"id": 1, "name": "USD", "symbol": "$"} if params["id"] == "1" else None
 
     def _order_placeorder(self, body: dict[str, Any], params: dict[str, str]) -> Any:
         if self.refuse_next is not None:

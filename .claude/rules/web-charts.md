@@ -77,6 +77,9 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
   with one press, with a stop 0.5 % and a target 1 % away (from the OMS's own price when the chart is not live); `ticket` (a real venue,
   lit too) and `off` (signed out, unlit) open the order ticket. The quantity is kept per market on the device
   (`src/trade/quantity.ts`). A press leaves no focus behind, or the space bar would trade again. `--color-buy` is for the Buy button only.
+* Limits and stop of an account: `src/trade/safeguards.ts` has the texts and reads typed dollars, `AccountGuard` shows them above the ticket,
+  and the OMS alone enforces them. An answer that was asked for before a newer one is left out (`takeSafeguards`), or a poll that was under
+  way would show a stopped account as open. `data-state` of the Sell and Buy buttons is `stopped` then, and a press opens the ticket.
 * Chart to backtest: the files of an imported run may come from anyone. `src/agent/runFiles.ts` checks their shape before anything
   is drawn, and a certified run shows the figures of the signed report, never those of `pipeline.json` or `equity.csv`, which no
   certificate covers. Only this browser's own key is shown as known (`signer`).
