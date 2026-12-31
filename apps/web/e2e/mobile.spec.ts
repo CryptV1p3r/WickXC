@@ -131,6 +131,7 @@ test('opens every panel as a page, and the back button closes it', async ({ page
     'tool-market': 'Marketplace',
     'tool-workspace': 'Offline and sync',
     'tool-data': 'Data and files',
+    'tool-help': 'Help',
     'tool-trade': 'Trade',
     'oms-menu': 'Order server',
   };
@@ -217,7 +218,9 @@ test('draws with a finger: drag to aim, tap to place, two fingers for the chart'
   await expect.poll(() => bar.boundingBox()).toEqual(place);
   await page.goBack();
 
-  // The drawing and the bar are there after a reload.
+  // The drawing and the bar are there after a reload, once the bars are saved.
+  await openTool(page, 'tool-data');
+  await expect(page.getByTestId('lake-status')).toHaveText(`Lake: ${market().length} bars saved in this browser`, { timeout: 20_000 });
   await page.reload();
   await expect(chart).toHaveAttribute('data-drawings', '1', { timeout: 20_000 });
   await expect(page.getByTestId('tool-bar')).toBeVisible();

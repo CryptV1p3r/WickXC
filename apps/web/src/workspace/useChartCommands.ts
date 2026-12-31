@@ -274,7 +274,7 @@ export function useChartCommands(deps: ChartCommandDeps) {
   const selected = workspace.drawings.find((d) => d.id === workspace.selectedDrawing);
   const comparing = (pane?.compare.length ?? 0) > 0;
   /** The keys that act on the charts; the shell adds those that open its own parts. */
-  const keys: Omit<ShortcutActions, 'palette' | 'search' | 'indicators' | 'watchlist' | 'saveLayout' | 'fullScreen' | 'replay'> = {
+  const keys: Omit<ShortcutActions, 'palette' | 'search' | 'indicators' | 'watchlist' | 'saveLayout' | 'fullScreen' | 'replay' | 'help'> = {
     undo: () => dispatch({ type: 'undo' }),
     redo: () => dispatch({ type: 'redo' }),
     tool: (tool) => {

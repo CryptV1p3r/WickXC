@@ -29,7 +29,8 @@ describe('keyboard', () => {
     expect(press('5', { code: 'Digit5' })).toBe('interval 5');
     expect(press('0', { code: 'Digit0' })).toBeNull();
     expect(press('/', { code: 'Slash' })).toBe('indicators');
-    expect(press('?', { code: 'Slash', shift: true })).toBe('shortcuts');
+    expect(press('?', { code: 'Slash', shift: true })).toBe('help');
+    expect(press('/', { code: 'Slash', ctrl: true })).toBe('shortcuts');
   });
 
   it('finds Alt shortcuts by the key, whatever character Alt makes of it', () => {

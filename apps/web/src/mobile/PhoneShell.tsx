@@ -15,13 +15,14 @@ const TITLES: Partial<Record<PhonePage, string>> = {
   details: 'Symbol details',
   data: 'Data and files',
   account: 'Order server',
+  help: 'Help',
   tester: 'Strategy tester',
   agent: 'Chart to backtest',
   trade: 'Trade',
 };
 const titleOf = (page: PhonePage): string => TITLES[page] ?? MODULES.find((m) => m.id === page)?.label ?? page;
 /** Every page there is. */
-const PHONE_PAGES: readonly PhonePage[] = ['home', 'details', 'data', 'account', 'tester', 'agent', 'trade', ...MODULES.flatMap((m) => (m.id === 'watchlist' ? [] : [m.id]))];
+const PHONE_PAGES: readonly PhonePage[] = ['home', 'details', 'data', 'account', 'help', 'tester', 'agent', 'trade', ...MODULES.flatMap((m) => (m.id === 'watchlist' ? [] : [m.id]))];
 
 interface PhoneShellProps {
   phone: Phone;

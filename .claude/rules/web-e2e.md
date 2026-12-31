@@ -25,4 +25,6 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
   React fails while it draws that element and the app needs no switch for it. Every button on the right rail is tried by itself; a new dock tab,
   window or phone page needs a line in its list. What breaks in the first second after its boundary opened is tried again unseen, so wait it out
   before you break something that a fresh start does not bring back, such as an open menu.
+* A word after `playwright test` is looked for in the whole path of a spec, so `home` picks every one of them in a checkout under `/home`: write `home.spec`.
+  More than Playwright's own two workers on four cores make specs time out while the page still says "Opening your workspace…".
 * Playwright screenshots land in `apps/web/e2e/screenshots/` (`QT_SCREENSHOT_DIR`).

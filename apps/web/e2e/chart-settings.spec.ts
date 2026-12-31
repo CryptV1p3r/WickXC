@@ -111,9 +111,10 @@ test.describe('on a computer', () => {
     await page.getByTestId('menu-template-default').click();
     await expect(pane).toHaveAttribute('data-day-breaks', '0');
     await expect.poll(() => pixel(page, 3, 1)).toBe('#000000');
+    await expect(page.getByTestId('lake-status')).toHaveText(`Lake: ${rows.length} bars saved in this browser`, { timeout: 20_000 });
     await page.waitForTimeout(600);
     await page.reload();
-    await expect(pane).toHaveAttribute('data-bars', String(rows.length));
+    await expect(pane).toHaveAttribute('data-bars', String(rows.length), { timeout: 20_000 });
     await expect(pane).toHaveAttribute('data-day-breaks', '0');
     await page.getByTestId('chart-surface').first().click({ button: 'right', position: { x: 420, y: 260 } });
     await page.getByTestId('menu-templates').click();

@@ -1,4 +1,4 @@
-import { Plus, X } from 'lucide-react';
+import { CircleQuestionMark, Plus, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import type { LiveTap } from '../live/store.ts';
@@ -8,7 +8,7 @@ import { cn } from '../ui/cn.ts';
 import { ErrorBoundary } from '../ui/ErrorBoundary.tsx';
 import { Tip } from '../ui/primitives.tsx';
 import { BrandMark } from './icons.tsx';
-import { pageOf, pageTitle, type PageId } from './pages.ts';
+import { pageOf, pageTitle, tabOf, type PageId } from './pages.ts';
 import { formatChangePct, formatQuote, toneOf, useQuote } from './quotes.ts';
 import { MODULES } from './RightDock.tsx';
 
@@ -21,6 +21,7 @@ interface TabStripProps {
   onNew: () => void;
   /** The active chart's streaming series, whose price ticks in its tab. */
   live: { instrument: string; tap: LiveTap; key: string } | null;
+  onHelp: () => void;
   /** Shown at the right end (offline, alerts). */
   notice?: React.ReactNode;
   /** The OMS connection menu (sign-in, status and workstation-wide actions). */
@@ -31,7 +32,7 @@ interface TabStripProps {
  * Browser-style tabs: symbols with their last price and 24 h change, and pages such as the
  * heatmap. The open one has the colour of the page under it; `+` opens the new tab page.
  */
-export function TabStrip({ tabs, active, onSelect, onClose, onNew, live, notice, account }: TabStripProps) {
+export function TabStrip({ tabs, active, onSelect, onClose, onNew, onHelp, live, notice, account }: TabStripProps) {
   return (
     <div data-testid="tab-strip" className="flex h-[42px] shrink-0 items-stretch bg-strip">
       <div className="grid w-[52px] shrink-0 place-items-center text-ink" title="WickXC">
@@ -74,6 +75,18 @@ export function TabStrip({ tabs, active, onSelect, onClose, onNew, live, notice,
         <ErrorBoundary name="The music player" view="icon">
           <MusicPlayer />
         </ErrorBoundary>
+        <Tip label="Help" shortcut="?">
+          <button
+            type="button"
+            data-testid="help-button"
+            aria-label="Help"
+            aria-pressed={active === tabOf('help')}
+            className="grid size-7 place-items-center rounded-md text-ink-muted hover:bg-panel-hover hover:text-ink aria-pressed:text-ink"
+            onClick={onHelp}
+          >
+            <CircleQuestionMark className="size-[18px]" strokeWidth={1.6} />
+          </button>
+        </Tip>
         {account}
       </div>
     </div>
@@ -142,7 +155,7 @@ function Tab({ id, page, label, selected, divided, onSelect, onClose, children }
 }
 
 function PageTab({ page }: { page: PageId }) {
-  const Icon = MODULES.find((m) => m.id === page)?.icon;
+  const Icon = page === 'help' ? CircleQuestionMark : MODULES.find((m) => m.id === page)?.icon;
   return (
     <>
       {Icon !== undefined && (

@@ -8,7 +8,7 @@
 import type { ModuleId } from '../shell/RightDock.tsx';
 
 /** `home` is the watchlist. The rest are the panels of the desktop, each over the whole screen. */
-export type PhonePage = 'home' | 'details' | 'data' | 'account' | 'tester' | 'agent' | 'trade' | Exclude<ModuleId, 'watchlist'>;
+export type PhonePage = 'home' | 'details' | 'data' | 'account' | 'help' | 'tester' | 'agent' | 'trade' | Exclude<ModuleId, 'watchlist'>;
 /** Sheets that come up from the bottom edge, over the chart or a page. */
 export type PhoneSheet = 'interval' | 'tools' | 'draw' | 'type' | 'compare' | 'grid' | 'layouts';
 

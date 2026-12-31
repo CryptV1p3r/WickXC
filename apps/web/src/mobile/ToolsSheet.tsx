@@ -4,6 +4,7 @@ import {
   Bot,
   CircleArrowDown,
   CirclePlus,
+  CircleQuestionMark,
   CircleUserRound,
   Database,
   FlaskConical,
@@ -142,9 +143,10 @@ export function ToolsSheet(p: ToolsSheetProps) {
         <Tile testId="tool-data" label="Data and files" icon={<Database className={ICON} strokeWidth={1.5} />} onClick={() => p.onAction({ page: 'data' })} />
         <Tile testId="oms-menu" label={p.account} icon={<CircleUserRound className={ICON} strokeWidth={1.5} />} onClick={() => p.onAction({ page: 'account' })} />
       </Group>
-      <div className="px-4 pt-2.5">
+      <Group>
         <Tile testId="tool-share" label="Share the chart" icon={<Share className={ICON} strokeWidth={1.5} />} disabled={!p.charted} onClick={() => p.onAction('share')} />
-      </div>
+        <Tile testId="tool-help" label="Help" icon={<CircleQuestionMark className={ICON} strokeWidth={1.5} />} onClick={() => p.onAction({ page: 'help' })} />
+      </Group>
     </Sheet>
   );
 }
