@@ -13,6 +13,7 @@ import { scriptIdOf } from '../scripts/ids.ts';
 import type { UserScript } from '../scripts/model.ts';
 import { createRunner } from '../scripts/runner.ts';
 import type { QuoteSource } from '../shell/quotes.ts';
+import { logError } from '../ui/isolate.ts';
 import { chime } from './chime.ts';
 import { closedIndex, lookAtBars, type BarLook } from './onBars.ts';
 import { alertText, barsFor, clausesOf, fired, fires, isExpired, needsBars, seenOf, type Levels, type PriceAlert, type Seen } from './priceAlerts.ts';
@@ -73,7 +74,7 @@ class ClosedBars {
   }
 }
 
-/** Watches the active alerts of `book`; `onFire` shows the notice. */
+/** Watches the active alerts of `book`; `onFire` shows the notice, and that of an alert that cannot be watched. */
 export function useAlertWatch(book: PriceAlerts, quotes: QuoteSource, world: AlertWorld, onFire: (alert: PriceAlert, text: string) => void): void {
   const { alerts, update } = book;
   const latest = useRef(alerts);
@@ -86,6 +87,8 @@ export function useAlertWatch(book: PriceAlerts, quotes: QuoteSource, world: Ale
   /** Alerts that fired and whose new state React has not rendered yet. */
   const settling = useRef(new Map<string, PriceAlert>());
   const closed = useRef(new ClosedBars());
+  /** Alerts that could not be looked at, which has been said. A changed one is another object. */
+  const broken = useRef(new WeakSet<PriceAlert>());
   const report = useRef(onFire);
   report.current = onFire;
   useEffect(() => {
@@ -127,24 +130,36 @@ export function useAlertWatch(book: PriceAlerts, quotes: QuoteSource, world: Ale
   );
   /** The active alerts as they are now, the ones that fired a moment ago included. */
   const watching = () => latest.current.map((a) => settling.current.get(a.id) ?? a).filter((a) => a.active && !isExpired(a, Date.now()));
+  /** Looks at every active alert. One that breaks says so, once, and never keeps the others from being looked at. */
+  const lookAtEach = useCallback((look: (alert: PriceAlert) => void) => {
+    for (const alert of watching()) {
+      try {
+        look(alert);
+      } catch (error) {
+        if (broken.current.has(alert)) continue;
+        broken.current.add(alert);
+        logError(error);
+        report.current(alert, `An alert on ${alert.instrument.split('@')[0]} cannot be watched: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }, []);
 
   const check = useCallback(
-    (instrument: string, now: Seen) => {
-      for (const alert of watching()) {
-        if (alert.instrument !== instrument || needsBars(alert)) continue;
+    (instrument: string, now: Seen) =>
+      lookAtEach((alert) => {
+        if (alert.instrument !== instrument || needsBars(alert)) return;
         // A drawing stands at the price it has at the newest bar of its interval.
         const bars = alert.against === null || alert.timeframe === null ? null : around.current.barsOf(instrument, alert.timeframe);
         const levels = alert.against === null ? alert : bars === null ? null : drawnLevels(alert, bars, values.current);
-        if (levels === null) continue;
+        if (levels === null) return;
         const asked = question(alert, values.current.drawing);
         const known = seen.current.get(alert.id);
         const before = known?.asked === asked ? known : null;
         seen.current.set(alert.id, { asked, look: now, levels: { price: levels.price, price2: levels.price2 } });
         const watch = { condition: alert.condition, percent: alert.percent, price: levels.price, price2: levels.price2 };
         if (fires(watch, before?.look ?? null, now, before?.levels)) ring(alert, now.price);
-      }
-    },
-    [ring],
+      }),
+    [lookAtEach, ring],
   );
 
   // A new or changed alert looks at its market at once, not at the next tick.
@@ -177,22 +192,22 @@ export function useAlertWatch(book: PriceAlerts, quotes: QuoteSource, world: Ale
     return () => window.clearInterval(timer);
   }, [onClose]);
   useEffect(() => {
-    for (const alert of watching()) {
-      if (!needsBars(alert) || alert.timeframe === null) continue;
+    lookAtEach((alert) => {
+      if (!needsBars(alert) || alert.timeframe === null) return;
       const every = world.barsOf(alert.instrument, alert.timeframe);
-      if (every === null || every.length === 0) continue;
+      if (every === null || every.length === 0) return;
       const bars = alert.atClose ? closed.current.of(`${alert.instrument} ${alert.timeframe}`, every, Date.now()) : every;
       const clauses = clausesOf(alert).map((clause) => valuesOf(clause, bars, source));
       const ready = clauses.filter((c) => c !== null);
-      if (ready.length < clauses.length) continue;
+      if (ready.length < clauses.length) return;
       const asked = question(alert, source.drawing);
       const known = seenBars.current.get(alert.id);
       const looked = lookAtBars(alert, timesOf(bars), ready, bars.length - 1, known?.asked === asked ? known.look : null);
-      if (looked === null) continue;
+      if (looked === null) return;
       seenBars.current.set(alert.id, { asked, look: looked.look });
       const bar = looked.firedAt === null ? undefined : bars[looked.firedAt];
       if (bar !== undefined) ring(alert, bar.close);
-    }
+    });
     scripts.current?.run();
-  }, [alerts, world, source, clock, ran, ring]);
+  }, [alerts, world, source, clock, ran, lookAtEach, ring]);
 }

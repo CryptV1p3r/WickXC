@@ -75,7 +75,9 @@ import { groupedPriceFormat, priceFormatter } from './priceFormat.ts';
 import { cn } from '../ui/cn.ts';
 import { formatPercent } from '../ui/format.ts';
 import { alpha, CANVAS_SANS, isLight, neutralsOn, PALETTE, SERIES_COLORS } from '../ui/palette.ts';
+import { untilBroken } from '../ui/isolate.ts';
 import type { LineDash } from '../ui/style.tsx';
+import { useStop } from '../ui/useStop.ts';
 
 const COLORS = {
   text: PALETTE.muted,
@@ -428,6 +430,7 @@ export function ChartPane({
   onToolCancel,
 }: ChartPaneProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const stop = useStop();
   const containerRef = useRef<HTMLDivElement>(null);
   const handlesRef = useRef<ChartHandles | null>(null);
   /** Session VWAP and its bands. */
@@ -1073,7 +1076,8 @@ export function ChartPane({
   }, [timeZone, dateStyle]);
 
   // Live ticks: the newest bar, applied once per animation frame however fast trades arrive,
-  // with a price line that flashes green or red when a trade moves the close.
+  // with a price line that flashes green or red when a trade moves the close. A chart that cannot
+  // draw them says that it stopped, instead of showing an old price.
   useEffect(() => {
     const handles = handlesRef.current;
     const wrapper = wrapperRef.current;
@@ -1125,8 +1129,9 @@ export function ChartPane({
         if (moved) wrapper.dataset.liveFlash = up ? 'up' : 'down';
       }
     };
+    const draw = untilBroken(apply, stop);
     const unsubscribe = liveTap.subscribe(liveKey, () => {
-      if (frame === 0) frame = requestAnimationFrame(apply);
+      if (frame === 0) frame = requestAnimationFrame(draw);
     });
     if (wrapper !== null) wrapper.dataset.live = 'on';
     return () => {
@@ -1140,7 +1145,7 @@ export function ChartPane({
       }
       livePriceRef.current = null;
     };
-  }, [liveTap, liveKey, dataKey]);
+  }, [liveTap, liveKey, dataKey, stop]);
 
   // Session VWAP and its bands.
   useEffect(() => {

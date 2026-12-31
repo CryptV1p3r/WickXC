@@ -1,8 +1,10 @@
 import { ArrowLeft, BellRing, ChartCandlestick, Grid3x3, LayoutGrid, List, Search, X, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { TRADE_HINT } from '../shell/BottomDock.tsx';
 import { MODULES } from '../shell/RightDock.tsx';
 import { cn } from '../ui/cn.ts';
+import { ErrorBoundary } from '../ui/ErrorBoundary.tsx';
 import { isTabPage, type PhonePage, type TabPage } from './phonePages.ts';
 import type { Phone } from './usePhone.ts';
 
@@ -18,6 +20,8 @@ const TITLES: Partial<Record<PhonePage, string>> = {
   trade: 'Trade',
 };
 const titleOf = (page: PhonePage): string => TITLES[page] ?? MODULES.find((m) => m.id === page)?.label ?? page;
+/** Every page there is. */
+const PHONE_PAGES: readonly PhonePage[] = ['home', 'details', 'data', 'account', 'tester', 'agent', 'trade', ...MODULES.flatMap((m) => (m.id === 'watchlist' ? [] : [m.id]))];
 
 interface PhoneShellProps {
   phone: Phone;
@@ -63,10 +67,15 @@ export function PhoneShell({ phone, chart, over, under, bar, renderPage, toasts,
         {under}
         {bar}
       </div>
-      {phone.alive.map((id) => (
-        <Page key={id} page={id} shown={id === page} phone={phone} alerted={alerted}>
-          {renderPage(id)}
-        </Page>
+      {/* A boundary for every page, open or not: what a page throws as it goes stops at its own and leaves the others as they are. */}
+      {PHONE_PAGES.map((id) => (
+        <ErrorBoundary key={id} name={titleOf(id)} className="absolute inset-0 z-20" resetOn={[phone.alive.includes(id)]}>
+          {phone.alive.includes(id) && (
+            <Page page={id} shown={id === page} phone={phone} alerted={alerted}>
+              {() => renderPage(id)}
+            </Page>
+          )}
+        </ErrorBoundary>
       ))}
       <div className="pointer-events-none absolute inset-x-3 z-30 flex flex-col items-center gap-2" style={{ bottom: 'calc(86px + env(safe-area-inset-bottom))' }}>
         {toasts}
@@ -76,7 +85,7 @@ export function PhoneShell({ phone, chart, over, under, bar, renderPage, toasts,
 }
 
 /** One page over the whole screen. It stays as it is while another one or the chart is shown. */
-function Page({ page, shown, phone, alerted, children }: { page: PhonePage; shown: boolean; phone: Phone; alerted: boolean; children: ReactNode }) {
+function Page({ page, shown, phone, alerted, children }: { page: PhonePage; shown: boolean; phone: Phone; alerted: boolean; children: () => ReactNode }) {
   const isTab = isTabPage(page);
   return (
     <section
@@ -102,7 +111,9 @@ function Page({ page, shown, phone, alerted, children }: { page: PhonePage; show
       )}
       {/* Panels lay themselves out by the width they get, as they do beside the chart. */}
       <div className="touch @container flex min-h-0 flex-1 flex-col overflow-hidden" style={{ paddingInline: 'env(safe-area-inset-left) env(safe-area-inset-right)', paddingBottom: isTab ? 0 : 'env(safe-area-inset-bottom)' }}>
-        {children}
+        <ErrorBoundary name={titleOf(page)} {...(page === 'trade' ? { hint: TRADE_HINT } : {})}>
+          {children}
+        </ErrorBoundary>
       </div>
       {isTab && shown && <TabBar page={page} phone={phone} alerted={alerted} />}
     </section>
@@ -162,13 +173,17 @@ export function PhoneHome({ live, onLive, onSearch, children }: { live: { on: bo
 }
 
 /** A bar replay's controls under the chart it plays on. */
-export function PhoneReplay({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+export function PhoneReplay({ onClose, children }: { onClose: () => void; children: () => ReactNode }) {
   return (
     <section data-testid="phone-replay" className="touch relative mx-2 mt-2 flex max-h-[46%] shrink-0 flex-col overflow-hidden rounded-2xl bg-canvas">
       <button type="button" data-testid="phone-replay-close" aria-label="Close the replay" className="absolute top-2.5 right-1.5 z-10 grid size-11 place-items-center rounded-full bg-canvas text-ink-muted active:bg-panel-hover" onClick={onClose}>
         <X className="size-5" strokeWidth={1.6} />
       </button>
-      <div className="min-h-0 overflow-y-auto overscroll-contain">{children}</div>
+      <div className="min-h-0 overflow-y-auto overscroll-contain">
+        <ErrorBoundary name="Bar replay" hint="The replay itself goes on.">
+          {children}
+        </ErrorBoundary>
+      </div>
     </section>
   );
 }

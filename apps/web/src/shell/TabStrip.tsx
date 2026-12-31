@@ -5,6 +5,7 @@ import type { LiveTap } from '../live/store.ts';
 import { PairMark } from '../coins/PairMark.tsx';
 import { MusicPlayer } from '../music/MusicPlayer.tsx';
 import { cn } from '../ui/cn.ts';
+import { ErrorBoundary } from '../ui/ErrorBoundary.tsx';
 import { Tip } from '../ui/primitives.tsx';
 import { BrandMark } from './icons.tsx';
 import { pageOf, pageTitle, type PageId } from './pages.ts';
@@ -70,7 +71,9 @@ export function TabStrip({ tabs, active, onSelect, onClose, onNew, live, notice,
       <div className="flex-1" />
       <div className="flex shrink-0 items-center gap-1.5 pr-2 pl-3">
         {notice}
-        <MusicPlayer />
+        <ErrorBoundary name="The music player" view="icon">
+          <MusicPlayer />
+        </ErrorBoundary>
         {account}
       </div>
     </div>

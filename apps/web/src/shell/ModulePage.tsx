@@ -1,10 +1,11 @@
 import { PanelRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { ErrorBoundary } from '../ui/ErrorBoundary.tsx';
 import { pageTitle, type PageModule } from './pages.ts';
 
 /** A module on a page of its own: its title and, for a look beside the chart, the way back to the side panel. */
-export function ModulePage({ id, onDock, children }: { id: PageModule; onDock: () => void; children: ReactNode }) {
+export function ModulePage({ id, onDock, children }: { id: PageModule; onDock: () => void; children: () => ReactNode }) {
   return (
     <section data-testid="module-page" data-module={id} aria-label={pageTitle(id)} className="flex h-full flex-col bg-canvas">
       <header className="flex h-[72px] shrink-0 items-center gap-3 pr-4 pl-6">
@@ -20,7 +21,11 @@ export function ModulePage({ id, onDock, children }: { id: PageModule; onDock: (
         </button>
       </header>
       {/* Modules lay themselves out by the width they get. */}
-      <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden border-t border-panel-edge">{children}</div>
+      <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden border-t border-panel-edge">
+        <ErrorBoundary name={pageTitle(id)} resetOn={[id]}>
+          {children}
+        </ErrorBoundary>
+      </div>
     </section>
   );
 }

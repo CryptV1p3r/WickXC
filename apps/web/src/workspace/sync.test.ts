@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SyncHub, indexAtOrBefore, type CrosshairEvent, type RangeEvent } from './sync.ts';
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('sync hub', () => {
   it('forwards to the other panes only while the setting is on, without echoes', () => {
@@ -45,6 +47,26 @@ describe('sync hub', () => {
     move('c', 3);
     off.get('c')?.();
     expect(at).toEqual({ a: null, b: null, c: null });
+  });
+
+  it('moves the other panes when one of them fails to follow', () => {
+    const failures = vi.fn();
+    vi.stubGlobal('reportError', failures);
+    const hub = new SyncHub();
+    hub.settings = { crosshair: true, dateRange: true };
+    const moved: string[] = [];
+    const fail = () => {
+      throw new Error('test');
+    };
+    hub.tap(fail);
+    hub.subscribe('b', { crosshair: fail, range: fail });
+    hub.subscribe('c', { crosshair: () => moved.push('crosshair'), range: () => moved.push('range') });
+    for (let i = 0; i < 2; i += 1) {
+      hub.publishCrosshair({ source: 'a', instrument: null, time: 1, price: 2 });
+      hub.publishRange({ source: 'a', from: 0, to: 10 });
+    }
+    expect(moved).toEqual(['crosshair', 'range', 'crosshair', 'range']);
+    expect(failures).toHaveBeenCalledTimes(6);
   });
 
   it('unsubscribes only its own listener', () => {

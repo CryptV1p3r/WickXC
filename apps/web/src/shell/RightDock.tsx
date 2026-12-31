@@ -26,6 +26,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '../ui/cn.ts';
+import { ErrorBoundary } from '../ui/ErrorBoundary.tsx';
 import { Tip } from '../ui/primitives.tsx';
 import { isPageModule, type PageId } from './pages.ts';
 
@@ -72,11 +73,21 @@ interface ModulePanelProps {
   open: ModuleId | null;
   onOpen: (id: ModuleId | null) => void;
   onPage: (id: PageId) => void;
-  children: ReactNode;
+  /** The contents of a module. */
+  children: (id: ModuleId) => ReactNode;
 }
 
-/** The panel beside the chart: resized by its left edge, each module remembering its width, or widened to 70 % of the window from its header. */
-export function ModulePanel({ open, onOpen, onPage, children }: ModulePanelProps) {
+/** The panel beside the chart. Its boundary stays while the panel is shut, for what a module throws as it goes. */
+export function ModulePanel(props: ModulePanelProps) {
+  return (
+    <ErrorBoundary name="The side panel" className="w-[372px] flex-none border-l border-panel-edge" resetOn={[props.open]}>
+      <OpenPanel {...props} />
+    </ErrorBoundary>
+  );
+}
+
+/** Resized by its left edge, each module remembering its width, or widened to 70 % of the window from its header. */
+function OpenPanel({ open, onOpen, onPage, children }: ModulePanelProps) {
   const [widths, setWidths] = useState(loadWidths);
   // A widened panel takes 70 % of the window (tables such as the calendar and screener results).
   const [wideId, setWideId] = useState<ModuleId | null>(null);
@@ -165,7 +176,11 @@ export function ModulePanel({ open, onOpen, onPage, children }: ModulePanelProps
         </header>
       )}
       {/* Panels lay themselves out by the width they get (`@…` classes), not by the window. */}
-      <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+      <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ErrorBoundary name={module.label} resetOn={[module.id]}>
+          {() => children(module.id)}
+        </ErrorBoundary>
+      </div>
     </aside>
   );
 }

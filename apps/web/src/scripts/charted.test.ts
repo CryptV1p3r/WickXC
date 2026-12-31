@@ -108,6 +108,17 @@ describe('ScriptCharts', () => {
     expect(error('script_avg')).toMatchObject({ error: 'no memory', pending: false });
   });
 
+  it('stops a script whose run cannot be drawn, and only that one', () => {
+    const answers = new Answers();
+    const list = pane([instance('script_avg', 'i1'), instance('script_avg', 'i2', { params: { [inputId('Length')]: 20 } })]);
+    const [first, second] = scriptWants([list], book);
+    answers.results.set(first?.key ?? '', resultOf(null as unknown as ScriptRun));
+    answers.results.set(second?.key ?? '', resultOf(run));
+    const shown = new ScriptCharts().pane(list, book, answers.runner, true);
+    expect(shown.get('i1')).toMatchObject({ series: [], script: { pending: false, scene: null, error: expect.stringMatching(/./) as string } });
+    expect(shown.get('i2')?.script).toMatchObject({ error: null });
+  });
+
   it('shows how far a run came that stopped', () => {
     const answers = new Answers();
     const stopped = runOn(bars, 'plot(close)\nif bar_index == 30\n    runtime.error("Enough")').run;

@@ -112,7 +112,15 @@ export class ScriptCharts {
     for (const instance of pane.instances) {
       const id = scriptIdOf(instance.id);
       if (id === null) continue;
-      out.set(instance.key, this.indicator(pane, instance, scripts.get(id), runner, loaded));
+      const script = scripts.get(id);
+      let shown: ChartIndicator;
+      try {
+        shown = this.indicator(pane, instance, script, runner, loaded);
+      } catch (error) {
+        // A run nothing can be drawn from stops this script, not the page.
+        shown = empty(instance, script?.name ?? 'Script', '', true, error instanceof Error ? error.message : String(error), false);
+      }
+      out.set(instance.key, shown);
     }
     return out;
   }
