@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import type { DockId } from './BottomBar.tsx';
+import { ErrorBoundary } from '../ui/ErrorBoundary.tsx';
+import { DOCK_TABS, type DockId } from './BottomBar.tsx';
 
 const HEIGHTS_KEY = 'qt.shell.dock-heights';
 const MIN_HEIGHT = 160;
@@ -21,11 +22,30 @@ function loadHeights(): Partial<Record<DockId, number>> {
   }
 }
 
+/** What a trade panel that stopped says still works. */
+export const TRADE_HINT = 'Your orders and positions stay on the order server, and you can still close them on the chart.';
+
+interface BottomDockProps {
+  /** The open tab; `null` closes the dock. */
+  tab: DockId | null;
+  /** The contents of a tab. */
+  children: (tab: DockId) => ReactNode;
+}
+
 /**
  * The bottom dock under the chart: one tab at a time (its tabs live in the bottom bar), resized
  * by dragging its top edge, each tab remembering its height. Double-click the edge to reset.
  */
-export function BottomDock({ tab, children }: { tab: DockId; children: ReactNode }) {
+export function BottomDock({ tab, children }: BottomDockProps) {
+  return (
+    // Stays while the dock is shut, for what its contents throw as they go.
+    <ErrorBoundary name="The panel under the chart" view="bar" className="border-t border-panel-edge" resetOn={[tab]}>
+      {tab !== null && <OpenDock tab={tab}>{children}</OpenDock>}
+    </ErrorBoundary>
+  );
+}
+
+function OpenDock({ tab, children }: BottomDockProps & { tab: DockId }) {
   const [heights, setHeights] = useState(loadHeights);
   const [viewport, setViewport] = useState(() => window.innerHeight);
   const drag = useRef<{ y: number; height: number } | null>(null);
@@ -72,7 +92,11 @@ export function BottomDock({ tab, children }: { tab: DockId; children: ReactNode
           })
         }
       />
-      <div className={tab === 'agent' ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto'}>{children}</div>
+      <div className={tab === 'agent' ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto'}>
+        <ErrorBoundary name={DOCK_TABS.find((t) => t.id === tab)?.label ?? 'Replay'} {...(tab === 'trade' ? { hint: TRADE_HINT } : {})} resetOn={[tab]}>
+          {() => children(tab)}
+        </ErrorBoundary>
+      </div>
     </section>
   );
 }

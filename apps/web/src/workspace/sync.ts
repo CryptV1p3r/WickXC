@@ -2,9 +2,10 @@
  * Synchronization between chart panes: the crosshair and the visible date range. Panes publish
  * what the user does in them; the hub forwards it to every other pane while the matching sync
  * setting is on. Forwarding is not re-entrant, so a pane that moves because of a forwarded
- * range cannot echo it back.
+ * range cannot echo it back. A pane that fails to follow does not keep the others from it.
  */
 
+import { forEachAlone } from '../ui/isolate.ts';
 import type { SyncSettings } from './state.ts';
 
 /** The crosshair at a time (epoch ms) and price, or gone (`time: null`). */
@@ -51,7 +52,7 @@ export class SyncHub {
     if (this.forwarding) return;
     this.forwarding = true;
     try {
-      for (const [id, listener] of this.listeners) if (id !== source) send(listener);
+      forEachAlone(this.listeners, ([id, listener]) => id !== source && send(listener));
     } finally {
       this.forwarding = false;
     }
@@ -76,7 +77,7 @@ export class SyncHub {
     if (!this.forwarding) {
       if (event.time === null && this.leader !== null && this.leader !== event.source) return;
       this.leader = event.time === null ? null : event.source;
-      for (const tap of this.taps) tap(event);
+      forEachAlone(this.taps, (tap) => tap(event));
     }
     if (!this.settings.crosshair) return;
     this.forward(event.source, (l) => l.crosshair(event));

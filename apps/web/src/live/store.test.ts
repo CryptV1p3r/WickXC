@@ -1,5 +1,5 @@
 import type { NormalizedBar } from '@quantterminal/sdk';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LiveSeriesStore } from './store.ts';
 
@@ -23,7 +23,27 @@ function bar(i: number, close: number): NormalizedBar {
   };
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('LiveSeriesStore', () => {
+  it('brings a tick to every chart and to the lake when one chart cannot take it', () => {
+    vi.stubGlobal('reportError', vi.fn());
+    const store = new LiveSeriesStore();
+    store.history(KEY, { reason: 'initial', bars: [bar(0, 101), bar(1, 102)], forming: T0 + 60_000 });
+    let heard = 0;
+    store.subscribe(KEY, () => {
+      throw new Error('test');
+    });
+    store.subscribe(KEY, () => heard++);
+    const roll = store.updates(KEY, [
+      { bar: bar(1, 103), final: true },
+      { bar: bar(2, 104), final: false },
+    ]);
+    expect(heard).toBe(1);
+    expect(roll.closed.map((b) => b.close)).toEqual([103]);
+    expect(store.latest(KEY)?.close).toBe(104);
+  });
+
   it('merges history, ticks and closes, and reports what to persist', () => {
     const store = new LiveSeriesStore();
     let heard = 0;

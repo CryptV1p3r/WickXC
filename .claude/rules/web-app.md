@@ -68,6 +68,14 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
 * Tabs (`src/shell/pages.ts`, `useTabs.ts`): a tab is a symbol or `page:<module>`. `PAGE_MODULES` are the panels that can be a page;
   the same component renders in both places, so it must lay itself out by its container. While a page is shown the chart keeps
   its state and `withoutChart` switches its shortcuts off. E2E: `openPage`.
+* Errors: a component that throws takes away everything up to the nearest `ErrorBoundary` (`src/ui/ErrorBoundary.tsx`), without one the whole
+  page. A new panel, dock tab, chart or phone page is covered by the place that shows it; a new window or menu in `App.tsx` needs one of its own
+  (`closing`: it closes and a message says so). What throws as it closes reaches a boundary that stays, so each such place has one that is always
+  there around the one of its contents. JSX built by the component that holds the boundary goes in as a function, or its errors pass it by.
+  `resetOn` takes stable values only: a list made anew with each render opens a broken part again for ever.
+* Errors outside React (a tick, a frame, a subscriber) take nothing away, they leave an old price standing. Work for each of several listeners goes
+  through `forEachAlone`, painting that repeats through `untilBroken` with `useStop` (`src/ui/isolate.ts`): the third failure in a row stops that
+  chart or book where one can see it. What is worked out for every pane in `App.tsx` catches per pane or indicator (`tryShownBars`).
 * Quotes in lists (`quoteOf`): price, reference and time come from one source, the newest of the live tick, the venue's market list
   and the saved bars. Mixing them gave the watchlist another change than the details beside it. `useMarketList` asks again every
   five minutes while the page is visible, or markets nobody streams would stand still.

@@ -320,7 +320,7 @@ export function AgentPanel({ lake, coreReady, context, paneId, paneKey, onTrades
         </div>
       )}
       {run !== null && (
-        <ErrorBoundary key={runs.current} what="run">
+        <ErrorBoundary name="This run" resetOn={[runs.current]} className="h-auto flex-none">
           {run.origin === 'imported' && run.signer === null && (
             <div data-testid="agent-unsigned" className="rounded border border-down/60 p-2 text-down">
               No valid certificate stands behind these files: the figures below are whatever their maker wrote.

@@ -121,6 +121,7 @@ import { OrderQuestionDialog } from './trade/OrderQuestionDialog.tsx';
 import { TradePanel, type TicketDraft } from './trade/TradePanel.tsx';
 import { useOrders } from './trade/useOrders.ts';
 import { cn } from './ui/cn.ts';
+import { ErrorBoundary } from './ui/ErrorBoundary.tsx';
 import { onPhone } from './ui/phone.ts';
 import { TooltipProvider } from './ui/primitives.tsx';
 import { barEnd, byDuration, spanOf } from './workspace/barSpan.ts';
@@ -130,7 +131,7 @@ import { useLayoutBook, type NamedLayout } from './workspace/layoutBook.ts';
 import { useTemplateBook } from './workspace/templateBook.ts';
 import { LAYOUTS } from './workspace/layouts.ts';
 import { loadWorkspace, saveWorkspace, savedPart } from './workspace/persist.ts';
-import { shownBars } from './workspace/shown.ts';
+import { BrokenBars, tryShownBars } from './workspace/shown.ts';
 import {
   CHART_TYPES,
   CHART_TYPE_LABELS,
@@ -251,6 +252,9 @@ function replayPriceLines(snapshot: ReplaySnapshot): ChartPriceLine[] {
 }
 
 const NO_MARKERS: readonly ChartMarker[] = [];
+
+/** What a chart that stopped says still works. */
+const CHART_HINT = 'The other charts, your orders and your alerts go on. If it stops again, change its symbol, chart type or indicators.';
 
 /** Sorted union of marker lists (the chart wants them in time order). */
 const mergeMarkers = (...lists: readonly (readonly ChartMarker[])[]): readonly ChartMarker[] => {
@@ -620,14 +624,15 @@ export function App() {
     [panes, resolved, replayPane, replayView],
   );
   // What the panes draw: those bars, or what a price-driven chart type builds from them.
-  const shown = useMemo(
+  const attempts = useMemo(
     () =>
       panes.map((pane, i) => {
         const [bars, key] = [paneBars[i] ?? null, paneKeys[i] ?? null];
-        return bars === null || key === null ? null : shownBars(pane, bars, key);
+        return bars === null || key === null ? null : tryShownBars(pane, bars, key);
       }),
     [panes, paneBars, paneKeys],
   );
+  const shown = useMemo(() => attempts.map((x) => (x instanceof BrokenBars ? null : x)), [attempts]);
   const catalogIndicators = useMemo(
     () =>
       panes.map((pane, i) => {
@@ -1339,7 +1344,7 @@ export function App() {
   const renderModule = (id: ModuleId): ReactNode => {
     switch (id) {
       case 'watchlist':
-        return <WatchPanel list={watchlist()} details={symbolDetails()} />;
+        return <WatchPanel list={watchlist} details={symbolDetails} />;
       case 'book':
         return feed.tape !== null ? (
           <Fill>
@@ -1462,16 +1467,20 @@ export function App() {
       case 'alerts':
         return (
           <>
-            <PriceAlertList
-              world={alertWorld}
-              book={priceAlerts}
-              timeZone={timeZone}
-              current={activeInstrument === null || active === undefined ? null : { instrument: activeInstrument, price: Number((active.bars.at(-1)?.close ?? 0).toFixed(charts.decimals)) }}
-              onEdit={(draft) => setDialog({ kind: 'price-alert', draft })}
-              onSelect={(instrument) => showInstrument(instrument)}
-            />
+            <ErrorBoundary name="Price alerts" hint="Your alerts are still watched." className="h-auto flex-none">
+              <PriceAlertList
+                world={alertWorld}
+                book={priceAlerts}
+                timeZone={timeZone}
+                current={activeInstrument === null || active === undefined ? null : { instrument: activeInstrument, price: Number((active.bars.at(-1)?.close ?? 0).toFixed(charts.decimals)) }}
+                onEdit={(draft) => setDialog({ kind: 'price-alert', draft })}
+                onSelect={(instrument) => showInstrument(instrument)}
+              />
+            </ErrorBoundary>
             <Fill>
-              <SmartAlertPanel coreReady={core.status === 'ready'} target={target} onMarkers={onTesterTrades} />
+              <ErrorBoundary name="Smart alerts" hint="Your price alerts are still watched, and the order server watches the ones it has.">
+                <SmartAlertPanel coreReady={core.status === 'ready'} target={target} onMarkers={onTesterTrades} />
+              </ErrorBoundary>
             </Fill>
           </>
         );
@@ -1539,7 +1548,7 @@ export function App() {
     }
   };
 
-  const chartArea =
+  const charted =
     allSeries.length === 0 ? (
       <EmptyState
         live={liveSettings.enabled}
@@ -1556,10 +1565,14 @@ export function App() {
         active={workspace.active}
         maximized={charts.maximized}
         onResize={(axis, index, delta) => dispatch({ type: 'resize', axis, index, delta })}
+        hint={CHART_HINT}
+        resetOn={(i) => [panes[i], attempts[i] instanceof BrokenBars, shown[i]?.key, workspace.settings, workspace.drawings]}
         renderPane={(i) => {
           const pane = panes[i];
           const series = resolved[i];
           const drawn = shown[i];
+          const attempt = attempts[i];
+          if (attempt instanceof BrokenBars) throw attempt.error;
           if (pane === undefined || series === null || series === undefined || drawn === null || drawn === undefined) {
             const source = seriesCatalog.stored(pane?.instrument ?? null, pane?.timeframe ?? null);
             return (
@@ -1644,14 +1657,16 @@ export function App() {
               }}
               legendExtra={
                 isActive && replaying === null && !mobile ? (
-                  <QuickOrder
-                    best={bestOf(pane.instrument)}
-                    last={lastClose}
-                    live={legendStatus(stream, false, venue) === 'live'}
-                    symbol={executionSymbol(pane.instrument)}
-                    orders={orders}
-                    onTicket={openTicket}
-                  />
+                  <ErrorBoundary name="Sell and Buy" view="icon" className="pointer-events-auto w-fit">
+                    <QuickOrder
+                      best={bestOf(pane.instrument)}
+                      last={lastClose}
+                      live={legendStatus(stream, false, venue) === 'live'}
+                      symbol={executionSymbol(pane.instrument)}
+                      orders={orders}
+                      onTicket={openTicket}
+                    />
+                  </ErrorBoundary>
                 ) : undefined
               }
               onIndicator={(key, action) => charts.indicatorAction(i, key, action)}
@@ -1668,9 +1683,33 @@ export function App() {
         }}
       />
     );
+  // Every chart has a boundary of its own; this one is there for what they throw as they go.
+  const chartArea = (
+    <ErrorBoundary name="The chart area" hint="Your orders and alerts go on." resetOn={[workspace.layoutId, allSeries.length === 0]}>
+      {charted}
+    </ErrorBoundary>
+  );
+  /** For a window over the page: one that breaks closes, and a message says so. */
+  const closing = (name: string, close: () => void) => ({
+    name,
+    view: 'none' as const,
+    onStop: () => {
+      close();
+      notice(`${name} stopped working and was closed`);
+    },
+  });
 
   const toasts = (
-    <>
+    <ErrorBoundary
+      name="The messages"
+      view="none"
+      resetOn={[messages, rung]}
+      onStop={() => {
+        // The same empty list, or a message area that breaks without messages would start over for ever.
+        setMessages((list) => (list.length === 0 ? list : []));
+        setRung((list) => (list.length === 0 ? list : []));
+      }}
+    >
       {rung.length > 0 && (
         <button type="button" data-testid="script-toast" title="Close" className={TOAST} onClick={() => setRung([])}>
           <BellRing className="mt-0.5 size-4 shrink-0 self-start text-accent" strokeWidth={1.75} />
@@ -1693,7 +1732,7 @@ export function App() {
         onClose={(toast) => setMessages((list) => withoutToast(list, toast.key))}
         onCloseAll={() => setMessages([])}
       />
-    </>
+    </ErrorBoundary>
   );
 
   const dataProps: DataPanelProps = {
@@ -1889,204 +1928,227 @@ export function App() {
     }
   };
   const canDraw = active !== undefined && activePane !== undefined && !collab.readOnly(activePane.id);
+  const closeReplay = () => {
+    replay.stop();
+    setDock(null);
+  };
   const phoneLayout = () => (
     <>
       <PhoneShell
         phone={phone}
         alerted={toastBadges.has('alerts')}
         chart={chartArea}
-        over={canDraw && dock !== 'replay' ? <FavoriteTools bar={toolBar} tool={workspace.tool} onTool={setTool} /> : null}
+        over={
+          <ErrorBoundary {...closing('The bar of favorite tools', () => undefined)} resetOn={[canDraw, dock, workspace.tool, toolBar.tools]}>
+            {canDraw && dock !== 'replay' ? <FavoriteTools bar={toolBar} tool={workspace.tool} onTool={setTool} /> : null}
+          </ErrorBoundary>
+        }
         under={
-          dock === 'replay' ? (
-            <PhoneReplay onClose={() => {
-              replay.stop();
-              setDock(null);
-            }}>
-              {dockContents('replay')}
-            </PhoneReplay>
-          ) : null
+          <ErrorBoundary {...closing('Bar replay', closeReplay)} resetOn={[dock]}>
+            {dock === 'replay' ? <PhoneReplay onClose={closeReplay}>{() => dockContents('replay')}</PhoneReplay> : null}
+          </ErrorBoundary>
         }
         bar={
-          <PhoneBar
-            instrument={activeInstrument}
-            timeframe={activeTimeframe ?? activePane?.timeframe ?? null}
-            tool={workspace.tool}
-            canDraw={canDraw}
-            onSymbol={() => setSymbolSearch('')}
-            onInterval={() => phone.setSheet('interval')}
-            onStep={(step) => {
-              const next = neighbour(watched, activeInstrument, step);
-              if (next !== null) showInstrument(next);
-            }}
-            onDraw={() => phone.setSheet('draw')}
-            onTrade={() => phone.open('trade')}
-            onMore={() => phone.setSheet('tools')}
-          />
+          <ErrorBoundary name="This bar" view="bar" className="bg-panel-raised">
+            <PhoneBar
+              instrument={activeInstrument}
+              timeframe={activeTimeframe ?? activePane?.timeframe ?? null}
+              tool={workspace.tool}
+              canDraw={canDraw}
+              onSymbol={() => setSymbolSearch('')}
+              onInterval={() => phone.setSheet('interval')}
+              onStep={(step) => {
+                const next = neighbour(watched, activeInstrument, step);
+                if (next !== null) showInstrument(next);
+              }}
+              onDraw={() => phone.setSheet('draw')}
+              onTrade={() => phone.open('trade')}
+              onMore={() => phone.setSheet('tools')}
+            />
+          </ErrorBoundary>
         }
         renderPage={phonePage}
         toasts={toasts}
       />
-      {phoneSheet()}
+      <ErrorBoundary {...closing('That sheet', closeSheet)} resetOn={[phone.sheet]}>
+        {phoneSheet}
+      </ErrorBoundary>
     </>
   );
 
   const desktop = () => (
     <div className="flex h-full flex-col bg-canvas text-ink">
-      <TabStrip
-        tabs={tabs.tabs}
-        active={tabs.active}
-        onSelect={(tab) => tabs.select(tab, showInstrument)}
-        onClose={(tab) => tabs.close(tab, showInstrument)}
-        onNew={() => openPage('home')}
-        live={activeLiveKey === null || activeInstrument === null ? null : { instrument: activeInstrument, tap: feed.tap, key: activeLiveKey }}
-        account={<AccountMenu open={omsMenuOpen} onOpenChange={setOmsMenuOpen} onPalette={() => setPaletteOpen(true)} />}
-        notice={
-          !offline.online || !feed.online ? (
-            <span data-testid="offline-notice" className="rounded-full border border-warn/40 px-2 py-0.5 text-[12px] text-warn">
-              Offline
-            </span>
-          ) : null
-        }
-      />
+      <ErrorBoundary name="The tabs" view="bar" className="bg-strip">
+        <TabStrip
+          tabs={tabs.tabs}
+          active={tabs.active}
+          onSelect={(tab) => tabs.select(tab, showInstrument)}
+          onClose={(tab) => tabs.close(tab, showInstrument)}
+          onNew={() => openPage('home')}
+          live={activeLiveKey === null || activeInstrument === null ? null : { instrument: activeInstrument, tap: feed.tap, key: activeLiveKey }}
+          account={
+            <ErrorBoundary name="The account menu" view="icon">
+              <AccountMenu open={omsMenuOpen} onOpenChange={setOmsMenuOpen} onPalette={() => setPaletteOpen(true)} />
+            </ErrorBoundary>
+          }
+          notice={
+            !offline.online || !feed.online ? (
+              <span data-testid="offline-notice" className="rounded-full border border-warn/40 px-2 py-0.5 text-[12px] text-warn">
+                Offline
+              </span>
+            ) : null
+          }
+        />
+      </ErrorBoundary>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <div className={page === null ? 'contents' : 'hidden'}>
-            <TopToolbar
-              live={{
-                enabled: liveSettings.enabled,
-                badge,
-                latencyMs: liveLatency,
-                latencyKind: liveVenueStatus?.latencyKind ?? 'rtt',
-                detail: liveDetail,
-                onToggle: toggleLive,
-              }}
-              instrument={activeInstrument}
-              onSymbolSearch={() => setSymbolSearch('')}
-              compareChoices={compareChoices}
-              compare={activePane?.compare ?? NO_STRINGS}
-              onCompare={(instrument, on) => dispatch({ type: 'compare', pane: workspace.active, instrument, on })}
-              interval={{ timeframe: activeTimeframe ?? activePane?.timeframe ?? null, available: intervalAvailable, live: intervalLive, offered: offeredIntervals, book: intervals, onPick: onTimeframe }}
-              chartType={activePane?.chartType ?? 'candles'}
-              onChartType={(chartType) => dispatch({ type: 'chart-type', pane: workspace.active, chartType })}
-              indicatorsReady={core.status === 'ready'}
-              onIndicators={() => setIndicatorsOpen(true)}
-              onAlert={() => (active === undefined ? setRightPanel('alerts') : charts.newAlert(null))}
-              replayOn={dock === 'replay'}
-              onReplay={() => setDock((d) => (d === 'replay' ? null : 'replay'))}
-              canUndo={workspace.history.past.length > 0}
-              canRedo={workspace.history.future.length > 0}
-              onUndo={() => dispatch({ type: 'undo' })}
-              onRedo={() => dispatch({ type: 'redo' })}
-              layoutMenu={
-                <LayoutMenu
-                  layoutId={workspace.layoutId}
-                  onLayout={(id) => {
-                    dispatch({ type: 'layout', id });
-                    charts.setMaximized(false);
-                  }}
-                  book={layoutBook}
-                  current={openLayout}
-                  onOpen={showLayout}
-                  onSave={saveLayout}
-                  onSaveAs={() => setDialog({ kind: 'layout-name' })}
-                  maximized={charts.maximized}
-                  onMaximize={charts.keys.maximize}
-                />
-              }
-              onSnapshot={(to) => void charts.snapshot(to)}
-              canSnapshot={active !== undefined}
-              onTrade={() => setDock((d) => (d === 'trade' ? null : 'trade'))}
-              dataMenu={
-                <DataMenu alert={dataAlert} {...dataProps} />
-              }
-            />
+            <ErrorBoundary name="The toolbar" view="bar" className="border-b border-panel-edge">
+              <TopToolbar
+                live={{
+                  enabled: liveSettings.enabled,
+                  badge,
+                  latencyMs: liveLatency,
+                  latencyKind: liveVenueStatus?.latencyKind ?? 'rtt',
+                  detail: liveDetail,
+                  onToggle: toggleLive,
+                }}
+                instrument={activeInstrument}
+                onSymbolSearch={() => setSymbolSearch('')}
+                compareChoices={compareChoices}
+                compare={activePane?.compare ?? NO_STRINGS}
+                onCompare={(instrument, on) => dispatch({ type: 'compare', pane: workspace.active, instrument, on })}
+                interval={{ timeframe: activeTimeframe ?? activePane?.timeframe ?? null, available: intervalAvailable, live: intervalLive, offered: offeredIntervals, book: intervals, onPick: onTimeframe }}
+                chartType={activePane?.chartType ?? 'candles'}
+                onChartType={(chartType) => dispatch({ type: 'chart-type', pane: workspace.active, chartType })}
+                indicatorsReady={core.status === 'ready'}
+                onIndicators={() => setIndicatorsOpen(true)}
+                onAlert={() => (active === undefined ? setRightPanel('alerts') : charts.newAlert(null))}
+                replayOn={dock === 'replay'}
+                onReplay={() => setDock((d) => (d === 'replay' ? null : 'replay'))}
+                canUndo={workspace.history.past.length > 0}
+                canRedo={workspace.history.future.length > 0}
+                onUndo={() => dispatch({ type: 'undo' })}
+                onRedo={() => dispatch({ type: 'redo' })}
+                layoutMenu={
+                  <ErrorBoundary name="The layout menu" view="icon">
+                    <LayoutMenu
+                      layoutId={workspace.layoutId}
+                      onLayout={(id) => {
+                        dispatch({ type: 'layout', id });
+                        charts.setMaximized(false);
+                      }}
+                      book={layoutBook}
+                      current={openLayout}
+                      onOpen={showLayout}
+                      onSave={saveLayout}
+                      onSaveAs={() => setDialog({ kind: 'layout-name' })}
+                      maximized={charts.maximized}
+                      onMaximize={charts.keys.maximize}
+                    />
+                  </ErrorBoundary>
+                }
+                onSnapshot={(to) => void charts.snapshot(to)}
+                canSnapshot={active !== undefined}
+                onTrade={() => setDock((d) => (d === 'trade' ? null : 'trade'))}
+                dataMenu={
+                  <ErrorBoundary name="The data menu" view="icon">
+                    <DataMenu alert={dataAlert} {...dataProps} />
+                  </ErrorBoundary>
+                }
+              />
+            </ErrorBoundary>
           </div>
           <div className="flex min-h-0 flex-1">
             <div className="relative flex min-w-0 flex-1">
               {/* The charts keep their size and their state behind a page. */}
               <div inert={page !== null} className={cn('flex min-w-0 flex-1', page !== null && 'invisible')}>
-                <DrawingRail
-                  tool={workspace.tool}
-                  prefs={workspace.drawingPrefs}
-                  drawingCount={workspace.drawings.length}
-                  onTool={(tool) => dispatch({ type: 'tool', tool })}
-                  onPref={(key, on) => dispatch({ type: 'drawing-pref', key, on })}
-                  onClearDrawings={() => dispatch({ type: 'clear-drawings' })}
-                  onClearIndicators={() => dispatch({ type: 'indicators', pane: workspace.active, ids: [] })}
-                />
+                <ErrorBoundary name="The drawing tools" view="icon" className="w-[52px] border-r border-panel-edge">
+                  <DrawingRail
+                    tool={workspace.tool}
+                    prefs={workspace.drawingPrefs}
+                    drawingCount={workspace.drawings.length}
+                    onTool={(tool) => dispatch({ type: 'tool', tool })}
+                    onPref={(key, on) => dispatch({ type: 'drawing-pref', key, on })}
+                    onClearDrawings={() => dispatch({ type: 'clear-drawings' })}
+                    onClearIndicators={() => dispatch({ type: 'indicators', pane: workspace.active, ids: [] })}
+                  />
+                </ErrorBoundary>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <main className="relative min-h-0 flex-1">
                     {chartArea}
                   </main>
-                  <BottomBar
-                    rangeEnabled={active !== undefined && active.bars.length > 0}
-                    onRange={onRange}
-                    dock={dock}
-                    onDock={setDock}
-                    replayOpen={dock === 'replay' || replay.session !== null}
-                    timeZone={timeZone}
-                    hours12={workspace.settings.hours12}
-                    onTimeZone={setTimeZone}
-                    sessionsOn={sessionsOn}
-                    onSessions={toggleSessions}
-                    onGoTo={charts.keys.goTo}
-                    scale={activePane?.scale ?? NORMAL_SCALE}
-                    comparing={(activePane?.compare.length ?? 0) > 0}
-                    autoScale={charts.autoScale}
-                    onScale={(change) => dispatch({ type: 'scale', pane: workspace.active, change })}
-                    onAutoScale={charts.setAutoScale}
-                  />
-                  {dock !== null && (
-                    <BottomDock tab={dock}>
-                      {dockContents(dock)}
-                    </BottomDock>
-                  )}
+                  <ErrorBoundary name="This bar" view="bar" className="border-t border-panel-edge">
+                    <BottomBar
+                      rangeEnabled={active !== undefined && active.bars.length > 0}
+                      onRange={onRange}
+                      dock={dock}
+                      onDock={setDock}
+                      replayOpen={dock === 'replay' || replay.session !== null}
+                      timeZone={timeZone}
+                      hours12={workspace.settings.hours12}
+                      onTimeZone={setTimeZone}
+                      sessionsOn={sessionsOn}
+                      onSessions={toggleSessions}
+                      onGoTo={charts.keys.goTo}
+                      scale={activePane?.scale ?? NORMAL_SCALE}
+                      comparing={(activePane?.compare.length ?? 0) > 0}
+                      autoScale={charts.autoScale}
+                      onScale={(change) => dispatch({ type: 'scale', pane: workspace.active, change })}
+                      onAutoScale={charts.setAutoScale}
+                    />
+                  </ErrorBoundary>
+                  <BottomDock tab={dock}>{dockContents}</BottomDock>
                 </div>
               </div>
-              {page !== null && (
-                <div data-testid="page" data-page={page} className="absolute inset-0 z-20 bg-canvas">
-                  {page === 'home' ? (
-                    <NewTabPage
-                      book={layoutBook}
-                      current={openLayout?.id ?? null}
-                      onLayout={showLayout}
-                      onNewLayout={newLayout}
-                      onSymbol={(text) => setSymbolSearch(text)}
-                      onTool={(id) => {
-                        if (id !== 'tester' && id !== 'agent') return openPage(id);
-                        toChart();
-                        setDock(id);
-                      }}
-                    />
-                  ) : page === 'heatmap' ? (
-                    <div className="@container h-full">{renderModule(page)}</div>
-                  ) : (
-                    <ModulePage
-                      id={page}
-                      onDock={() => {
-                        tabs.leavePage();
-                        showPanel(page);
-                      }}
-                    >
-                      {renderModule(page)}
-                    </ModulePage>
-                  )}
-                </div>
-              )}
+              <ErrorBoundary name="This page" className="absolute inset-0 z-20" resetOn={[page]}>
+                {() =>
+                  page !== null && (
+                    <div data-testid="page" data-page={page} className="absolute inset-0 z-20 bg-canvas">
+                      {page === 'home' ? (
+                        <NewTabPage
+                          book={layoutBook}
+                          current={openLayout?.id ?? null}
+                          onLayout={showLayout}
+                          onNewLayout={newLayout}
+                          onSymbol={(text) => setSymbolSearch(text)}
+                          onTool={(id) => {
+                            if (id !== 'tester' && id !== 'agent') return openPage(id);
+                            toChart();
+                            setDock(id);
+                          }}
+                        />
+                      ) : page === 'heatmap' ? (
+                        <div className="@container h-full">{renderModule(page)}</div>
+                      ) : (
+                        <ModulePage
+                          id={page}
+                          onDock={() => {
+                            tabs.leavePage();
+                            showPanel(page);
+                          }}
+                        >
+                          {() => renderModule(page)}
+                        </ModulePage>
+                      )}
+                    </div>
+                  )
+                }
+              </ErrorBoundary>
               {(messages.length > 0 || rung.length > 0) && (
                 <div className="pointer-events-none absolute right-4 bottom-4 z-30 flex w-[min(420px,80%)] flex-col items-end gap-2">
                   {toasts}
                 </div>
               )}
             </div>
-            {page !== 'home' && (
-              <ModulePanel open={rightPanel} onOpen={setRightPanel} onPage={openPage}>
-                {rightPanel !== null && renderModule(rightPanel)}
-              </ModulePanel>
-            )}
+            <ModulePanel open={page === 'home' ? null : rightPanel} onOpen={setRightPanel} onPage={openPage}>
+              {renderModule}
+            </ModulePanel>
           </div>
         </div>
-        {page !== 'home' && <ModuleRail open={rightPanel} page={page} onOpen={setRightPanel} onPage={openPage} badges={toastBadges} />}
+        <ErrorBoundary name="The list of panels" view="icon" className="w-[54px] border-l border-panel-edge" resetOn={[page === 'home']}>
+          {page !== 'home' && <ModuleRail open={rightPanel} page={page} onOpen={setRightPanel} onPage={openPage} badges={toastBadges} />}
+        </ErrorBoundary>
       </div>
     </div>
   );
@@ -2095,98 +2157,124 @@ export function App() {
     <OmsProvider session={omsSession} openMenu={openOmsMenu}>
     <QuoteContext value={quoteSource}>
       <TooltipProvider>
-        {mobile ? phoneLayout() : desktop()}
-        <SymbolSearch
-          open={symbolSearch !== null}
-          onOpenChange={(open) => setSymbolSearch(open ? '' : null)}
-          {...(symbolSearch === null ? {} : { initial: symbolSearch })}
-          lake={lakeChoices}
-          current={activeInstrument}
-          onPick={(instrument, live) => showInstrument(instrument, live)}
-          onBrowse={() => {
-            setSymbolSearch(null);
-            setBrowsing(true);
-          }}
-        />
-        <IndicatorDialog
-          open={indicatorsOpen}
-          onOpenChange={setIndicatorsOpen}
-          catalog={indicatorSpecs ?? NO_SPECS}
-          scripts={scriptSpecs}
-          onChart={onActiveChart}
-          onAdd={(id) => dispatch({ type: 'add-indicator', pane: workspace.active, id })}
-          onClear={() => dispatch({ type: 'indicators', pane: workspace.active, ids: [] })}
-          onEdit={(id) => {
-            setIndicatorsOpen(false);
-            showScript(id === null ? scripts.create(STARTER).id : scriptIdOf(id));
-          }}
-        />
-        {browsing && (
-          <MarketBrowser
-            venue={activeLiveMarket?.venue ?? liveSettings.venue}
-            current={activeLiveMarket === null ? null : `${activeLiveMarket.symbol}@${activeLiveMarket.venue}`}
-            favorites={favorites}
-            onToggleFavorite={(m) => setLiveSettings((s) => toggleFavorite(s, m))}
-            onPick={(venue, symbol) => {
-              setBrowsing(false);
-              showInstrument(`${symbol}@${venue}`, true);
+        {/* What is around the charts and panels. The app itself goes on without it: orders, prices and alerts. */}
+        <ErrorBoundary name="The page" hint="Your orders and alerts go on." resetOn={[mobile]}>
+          {mobile ? phoneLayout : desktop}
+        </ErrorBoundary>
+        <ErrorBoundary {...closing('The symbol search', () => setSymbolSearch(null))} resetOn={[symbolSearch]}>
+          <SymbolSearch
+            open={symbolSearch !== null}
+            onOpenChange={(open) => setSymbolSearch(open ? '' : null)}
+            {...(symbolSearch === null ? {} : { initial: symbolSearch })}
+            lake={lakeChoices}
+            current={activeInstrument}
+            onPick={(instrument, live) => showInstrument(instrument, live)}
+            onBrowse={() => {
+              setSymbolSearch(null);
+              setBrowsing(true);
             }}
-            onClose={() => setBrowsing(false)}
           />
-        )}
-        <ChartDialogs
-          dialog={dialog}
-          covered={page !== null}
-          onClose={() => setDialog(null)}
-          catalog={indicatorSpecs ?? NO_SPECS}
-          scripts={scripts.byId}
-          indicators={paneIndicators}
-          panes={panes}
-          active={activePane}
-          bars={shown[workspace.active]?.bars ?? NO_BARS}
-          drawnStep={shown[workspace.active]?.step ?? 1}
-          drawings={workspace.drawings}
-          timeZone={timeZone}
-          settings={workspace.settings}
-          layoutNames={layoutBook.layouts.map((l) => l.name)}
-          templates={templateBook}
-          onIndicator={(pane, key, change) => dispatch({ type: 'update-indicator', pane, key, change })}
-          onDrawing={changeDrawing}
-          onSettings={(settings) => dispatch({ type: 'settings', settings })}
-          onSynthetic={(paneId, change) => dispatch({ type: 'synthetic', pane: workspace.panes.findIndex((x) => x.id === paneId), change })}
-          onGo={charts.goTo}
-          intervalAvailable={intervalAvailable}
-          onInterval={(tf) => {
-            if (!isListed(tf)) intervals.add(tf);
-            onTimeframe(tf);
+        </ErrorBoundary>
+        <ErrorBoundary {...closing('The list of indicators', () => setIndicatorsOpen(false))} resetOn={[indicatorsOpen]}>
+          <IndicatorDialog
+            open={indicatorsOpen}
+            onOpenChange={setIndicatorsOpen}
+            catalog={indicatorSpecs ?? NO_SPECS}
+            scripts={scriptSpecs}
+            onChart={onActiveChart}
+            onAdd={(id) => dispatch({ type: 'add-indicator', pane: workspace.active, id })}
+            onClear={() => dispatch({ type: 'indicators', pane: workspace.active, ids: [] })}
+            onEdit={(id) => {
+              setIndicatorsOpen(false);
+              showScript(id === null ? scripts.create(STARTER).id : scriptIdOf(id));
+            }}
+          />
+        </ErrorBoundary>
+        <ErrorBoundary {...closing('The list of markets', () => setBrowsing(false))} resetOn={[browsing]}>
+          {browsing && (
+            <MarketBrowser
+              venue={activeLiveMarket?.venue ?? liveSettings.venue}
+              current={activeLiveMarket === null ? null : `${activeLiveMarket.symbol}@${activeLiveMarket.venue}`}
+              favorites={favorites}
+              onToggleFavorite={(m) => setLiveSettings((s) => toggleFavorite(s, m))}
+              onPick={(venue, symbol) => {
+                setBrowsing(false);
+                showInstrument(`${symbol}@${venue}`, true);
+              }}
+              onClose={() => setBrowsing(false)}
+            />
+          )}
+        </ErrorBoundary>
+        <ErrorBoundary {...closing('That window', () => setDialog(null))} resetOn={[dialog]}>
+          <ChartDialogs
+            dialog={dialog}
+            covered={page !== null}
+            onClose={() => setDialog(null)}
+            catalog={indicatorSpecs ?? NO_SPECS}
+            scripts={scripts.byId}
+            indicators={paneIndicators}
+            panes={panes}
+            active={activePane}
+            bars={shown[workspace.active]?.bars ?? NO_BARS}
+            drawnStep={shown[workspace.active]?.step ?? 1}
+            drawings={workspace.drawings}
+            timeZone={timeZone}
+            settings={workspace.settings}
+            layoutNames={layoutBook.layouts.map((l) => l.name)}
+            templates={templateBook}
+            onIndicator={(pane, key, change) => dispatch({ type: 'update-indicator', pane, key, change })}
+            onDrawing={changeDrawing}
+            onSettings={(settings) => dispatch({ type: 'settings', settings })}
+            onSynthetic={(paneId, change) => dispatch({ type: 'synthetic', pane: workspace.panes.findIndex((x) => x.id === paneId), change })}
+            onGo={charts.goTo}
+            intervalAvailable={intervalAvailable}
+            onInterval={(tf) => {
+              if (!isListed(tf)) intervals.add(tf);
+              onTimeframe(tf);
+            }}
+            onLayoutName={saveLayoutAs}
+            onNewLayout={newLayout}
+            alertOptions={alertOptions}
+            onAlert={(id, alert) => (id === null ? priceAlerts.add(alert) : priceAlerts.update(id, { ...alert, active: true, firedAt: null, firedPrice: null, fires: 0 }))}
+          />
+        </ErrorBoundary>
+        <ErrorBoundary {...closing('That menu', () => charts.setMenu(null))} resetOn={[menu]}>
+          <ChartMenu
+            menu={menu}
+            onClose={() => charts.setMenu(null)}
+            onCommand={charts.run}
+            formatPrice={charts.formatPrice}
+            symbol={activeInstrument?.split('@')[0] ?? ''}
+            last={marketPrice}
+            scale={activePane?.scale ?? NORMAL_SCALE}
+            comparing={(activePane?.compare.length ?? 0) > 0}
+            autoScale={charts.autoScale}
+            settings={workspace.settings}
+            templates={templateBook.templates}
+            drawing={menuDrawing}
+            editable={menuDrawing !== null && canEdit(menuDrawing)}
+            indicator={menuIndicator}
+            alert={menuAlert === undefined ? null : alertText(menuAlert, formatFor(menuAlert))}
+            drawings={activePane === undefined ? 0 : workspace.drawings.filter((d) => d.paneId === activePane.id && d.room === undefined).length}
+            indicators={activePane?.indicators.length ?? 0}
+            canPaste={charts.canPaste}
+          />
+        </ErrorBoundary>
+        {/* A question nobody can read is not a yes. */}
+        <ErrorBoundary
+          name="The question"
+          view="none"
+          resetOn={[orders.question]}
+          onStop={() => {
+            orders.dropQuestion();
+            notice('The question could not be shown, so nothing was sent', true);
           }}
-          onLayoutName={saveLayoutAs}
-          onNewLayout={newLayout}
-          alertOptions={alertOptions}
-          onAlert={(id, alert) => (id === null ? priceAlerts.add(alert) : priceAlerts.update(id, { ...alert, active: true, firedAt: null, firedPrice: null, fires: 0 }))}
-        />
-        <ChartMenu
-          menu={menu}
-          onClose={() => charts.setMenu(null)}
-          onCommand={charts.run}
-          formatPrice={charts.formatPrice}
-          symbol={activeInstrument?.split('@')[0] ?? ''}
-          last={marketPrice}
-          scale={activePane?.scale ?? NORMAL_SCALE}
-          comparing={(activePane?.compare.length ?? 0) > 0}
-          autoScale={charts.autoScale}
-          settings={workspace.settings}
-          templates={templateBook.templates}
-          drawing={menuDrawing}
-          editable={menuDrawing !== null && canEdit(menuDrawing)}
-          indicator={menuIndicator}
-          alert={menuAlert === undefined ? null : alertText(menuAlert, formatFor(menuAlert))}
-          drawings={activePane === undefined ? 0 : workspace.drawings.filter((d) => d.paneId === activePane.id && d.room === undefined).length}
-          indicators={activePane?.indicators.length ?? 0}
-          canPaste={charts.canPaste}
-        />
-        <OrderQuestionDialog question={orders.question} onAnswer={orders.answer} />
-        {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
+        >
+          <OrderQuestionDialog question={orders.question} onAnswer={orders.answer} />
+        </ErrorBoundary>
+        <ErrorBoundary {...closing('The command palette', () => setPaletteOpen(false))} resetOn={[paletteOpen]}>
+          {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
+        </ErrorBoundary>
       </TooltipProvider>
     </QuoteContext>
     </OmsProvider>

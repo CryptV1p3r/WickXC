@@ -12,6 +12,7 @@ import { mergeBars, type BarUpdate, type HistoryUpdate } from '@quantterminal/sd
 import type { NormalizedBar } from '@quantterminal/sdk';
 
 import type { BarSeries } from '../data/loadBars.ts';
+import { forEachAlone } from '../ui/isolate.ts';
 
 /** What a chart pane reads the newest bar from. */
 export interface LiveTap {
@@ -82,8 +83,9 @@ export class LiveSeriesStore implements LiveTap {
     return e;
   }
 
+  /** A chart that cannot take a tick keeps it neither from the other charts nor from the lake. */
   private notify(key: string): void {
-    for (const listener of this.listeners.get(key) ?? []) listener();
+    forEachAlone(this.listeners.get(key) ?? [], (listener) => listener());
   }
 
   /** Bars already stored (the lake) under what the feed brings: the feed wins where both have a bar. */

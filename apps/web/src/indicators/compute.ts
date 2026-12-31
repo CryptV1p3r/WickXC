@@ -70,8 +70,15 @@ export function computePaneIndicators(catalog: readonly IndicatorSpec[], bars: r
     }
     // The visible range profile is computed while drawing.
     const series = spec.id === VISIBLE_PROFILE.id ? [] : indicatorOutputs(spec.id, instance.params, bars);
-    if (typeof series === 'string') errors.push(series);
-    else indicators.push(chartIndicator(spec, instance, spec.id === 'zigzag' ? zigzagLine(series) : series));
+    if (typeof series === 'string') {
+      errors.push(series);
+      continue;
+    }
+    try {
+      indicators.push(chartIndicator(spec, instance, spec.id === 'zigzag' ? zigzagLine(series) : series));
+    } catch (error) {
+      errors.push(`${spec.name}: ${message(error)}`);
+    }
   }
   const out = { indicators, errors };
   cache.results.set(key, out);

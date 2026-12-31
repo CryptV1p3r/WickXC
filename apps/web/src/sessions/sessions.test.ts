@@ -42,6 +42,13 @@ function fiveMinuteBars(days = 3): NormalizedBar[] {
 const NY_CASH = customSession({ name: 'NY cash', start: '13:30', end: '20:00', weekdays: [1, 2, 3, 4, 5], color: '#22c55e' }, []);
 const setupWith = (changes: Partial<SessionSetup>): SessionSetup => ({ ...DEFAULT_SETUP, custom: [NY_CASH], ...changes });
 
+it('a chart does without a session that cannot be worked out, and the panel says why', () => {
+  const nowhere = { ...NY_CASH, time_zone: 'Nowhere/None' };
+  const s = paneSessions(fiveMinuteBars(1), { ...DEFAULT_SETUP, custom: [nowhere], shaded: [nowhere.id], analytics: null }, sessionAnalytics);
+  expect(s.scene).toEqual(NO_PANE_SESSIONS.scene);
+  expect(s.note).toMatch(/Nowhere\/None/);
+});
+
 describe('session setup', () => {
   it('builds custom UTC sessions, overnight ones closing the next day', () => {
     expect(NY_CASH).toMatchObject({ id: 'custom_ny_cash', time_zone: 'UTC', days: 0, weekdays: [1, 2, 3, 4, 5] });

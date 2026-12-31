@@ -4,7 +4,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { expect, test, type Page, type Route, type WebSocketRoute } from '@playwright/test';
 
 import { SCREENSHOT_DIR } from './fixtures.ts';
-import { activeSymbol, openPanel, pickSymbol } from './shell.ts';
+import { activeSymbol, openPanel, pickLayout, pickSymbol } from './shell.ts';
 
 /**
  * Live data end to end on the recorded Binance session (`fixtures/live`): the market-data-only
@@ -522,6 +522,62 @@ test('bid and ask lines follow the stream, and the price label can name the mark
   // Without the stream there is nothing to quote: the lines go rather than stand at an old price.
   await page.getByTestId('live-toggle').click();
   await expect.poll(async () => ((await pane.getAttribute('data-bid-ask')) ?? '').trim()).toBe('');
+  replay.stop();
+});
+
+test('a chart or an order book that cannot draw the prices any more says so, and the rest goes on', async ({ page }) => {
+  test.setTimeout(90_000);
+  const replay = new Replay();
+  await replay.install(page);
+  // What `window.failing` names fails with every tick: the second chart, or the order book.
+  await page.addInitScript(() => {
+    const failing = (what: string) => (window as unknown as { failing?: string }).failing === what;
+    const dataset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'dataset');
+    Object.defineProperty(HTMLElement.prototype, 'dataset', {
+      ...dataset,
+      get(this: HTMLElement) {
+        if (failing('chart') && this.matches('[data-testid="grid-cell"]:nth-of-type(2) [data-testid="chart-pane"]')) throw new Error('Broken on purpose: tick');
+        return dataset?.get?.call(this) as DOMStringMap;
+      },
+    });
+    const { setAttribute } = Element.prototype;
+    Element.prototype.setAttribute = function (name, value) {
+      if (failing('book') && name === 'data-bids') throw new Error('Broken on purpose: book');
+      setAttribute.call(this, name, value);
+    };
+  });
+  const fail = (what: string) => page.evaluate((w) => Object.assign(window, { failing: w }) && undefined, what);
+  await page.goto('/');
+  await expect(page.getByTestId('lake-status')).toContainText('Lake:', { timeout: 60_000 });
+  await page.getByTestId('live-toggle').click();
+  await expect(page.getByTestId('live-badge')).toHaveAttribute('data-state', 'live', { timeout: 30_000 });
+  await pickLayout(page, '2v');
+  await openPanel(page, 'book');
+  const cell = (i: number) => page.getByTestId('grid-cell').nth(i);
+  const ticks = async (i: number) => Number(await cell(i).getByTestId('chart-pane').getAttribute('data-live-updates'));
+  const ticksOn = async (i: number) => {
+    const before = await ticks(i);
+    await expect.poll(() => ticks(i), { timeout: 15_000 }).toBeGreaterThan(before + 3);
+  };
+  await ticksOn(1);
+  await expect(page.getByTestId('order-book-state')).toHaveAttribute('data-state', 'live', { timeout: 15_000 });
+
+  await fail('chart');
+  await expect(cell(1).getByTestId('stopped')).toContainText('This chart stopped working', { timeout: 15_000 });
+  await ticksOn(0);
+  await fail('book');
+  const panel = page.getByTestId('module-panel');
+  await expect(panel.getByTestId('stopped')).toContainText('Order book stopped working', { timeout: 15_000 });
+  await ticksOn(0);
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/live-broken.png` });
+
+  // Opened again they are at the newest price.
+  await fail('');
+  await cell(1).getByTestId('stopped-open').click();
+  await panel.getByTestId('stopped-open').click();
+  await ticksOn(1);
+  await expect(page.getByTestId('order-book-state')).toHaveAttribute('data-state', 'live', { timeout: 15_000 });
+  expect(await cell(1).getByTestId('chart-pane').getAttribute('data-live-open')).toBe(await cell(0).getByTestId('chart-pane').getAttribute('data-live-open'));
   replay.stop();
 });
 

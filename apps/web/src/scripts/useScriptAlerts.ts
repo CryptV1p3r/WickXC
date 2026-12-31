@@ -7,6 +7,7 @@ import { chime } from '../alerts/chime.ts';
 import { notify } from '../alerts/usePriceAlerts.ts';
 import type { PaneIndicators } from '../indicators/compute.ts';
 import type { IndicatorInstance } from '../indicators/instance.ts';
+import { logError } from '../ui/isolate.ts';
 import { ALERT_CALLS, ScriptRings, alertMessage, lookAt, type AlertLook } from './alerts.ts';
 import type { ScriptPane } from './charted.ts';
 import type { ScriptResult } from './runner.ts';
@@ -19,6 +20,8 @@ export function useScriptAlerts(panes: readonly (ScriptPane | null)[], indicator
   const seen = useRef(new Map<string, { result: ScriptResult; source: string; look: AlertLook }>());
   const rings = useRef(new Map<string, { title: string; rings: ScriptRings }>());
   const timer = useRef<number | undefined>(undefined);
+  /** The code of the scripts whose alert could not be looked at, which has been said. */
+  const broken = useRef(new Map<string, string>());
   const report = useRef(onRing);
   report.current = onRing;
 
@@ -66,13 +69,23 @@ export function useScriptAlerts(panes: readonly (ScriptPane | null)[], indicator
           const before = seen.current.get(key);
           if (before?.result === result) continue;
           const bars: readonly NormalizedBar[] = pane.bars.slice(ran.shift, ran.shift + result.run.bars);
-          const { look, hits } = lookAt(name, moment, { run: result.run, bars, now: Date.now() }, before === undefined || before.source !== result.source ? null : before.look);
-          seen.current.set(key, { result, source: result.source, look });
-          if (hits.length === 0) continue;
+          let texts: string[];
+          try {
+            const { look, hits } = lookAt(name, moment, { run: result.run, bars, now: Date.now() }, before === undefined || before.source !== result.source ? null : before.look);
+            seen.current.set(key, { result, source: result.source, look });
+            texts = hits.map((hit) => `${hit.bar.symbol} ${hit.bar.timeframe}: ${alertMessage(name, hit, result.run)}`);
+          } catch (error) {
+            // It says so once, and the other alerts are still looked at.
+            if (broken.current.get(key) === result.source) continue;
+            broken.current.set(key, result.source);
+            logError(error);
+            texts = [`${shown.title.short}: this alert cannot be watched: ${error instanceof Error ? error.message : String(error)}`];
+          }
+          if (texts.length === 0) continue;
           // One notice for all a script says at once: under the name of its condition when it has only that one.
           const title = name === ALERT_CALLS || alerts.length > 1 ? shown.title.short : name;
           const one = rings.current.get(script)?.rings ?? new ScriptRings();
-          one.add(hits.map((hit) => `${hit.bar.symbol} ${hit.bar.timeframe}: ${alertMessage(name, hit, result.run)}`));
+          one.add(texts);
           rings.current.set(script, { title, rings: one });
         }
       }

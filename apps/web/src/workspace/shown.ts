@@ -14,6 +14,20 @@ export interface ShownBars {
   step: number | null;
 }
 
+/** A pane whose bars cannot be worked out. Its own chart says so, instead of every chart going without. */
+export class BrokenBars {
+  constructor(readonly error: unknown) {}
+}
+
+/** `shownBars`, or what stopped it. */
+export function tryShownBars(...of: Parameters<typeof shownBars>): ShownBars | BrokenBars {
+  try {
+    return shownBars(...of);
+  } catch (error) {
+    return new BrokenBars(error);
+  }
+}
+
 export function shownBars(pane: Pick<PaneState, 'chartType' | 'synthetic'>, bars: readonly NormalizedBar[], key: string): ShownBars {
   const { chartType: type, synthetic } = pane;
   if (!isPriceDriven(type)) return { key, bars, step: null };

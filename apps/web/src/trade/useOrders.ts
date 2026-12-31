@@ -79,6 +79,8 @@ export interface Orders {
   close: (line: OrderLine) => void;
   /** Closes the position and opens the same quantity the other way. */
   reverse: (line: OrderLine) => void;
+  /** Takes the question back without an answer: nothing is sent. */
+  dropQuestion: () => void;
   question: OrderQuestion | null;
   answer: (answer: OrderAnswer) => void;
   /** The account's limits, today's result and its stop; `null` until the OMS has said, or if it is too old to know them. */
@@ -416,6 +418,11 @@ export function useOrders(session: OmsSession, notice: (text: string, stays?: bo
     });
   };
 
+  const dropQuestion = () => {
+    asked?.drop();
+    setAsked(null);
+  };
+
   const qtyOf = useCallback((symbol: string, price: number | null) => quantities[symbol] ?? defaultQty(price), [quantities]);
   const setQty = useCallback((symbol: string, text: string) => setQuantities((all) => withQty(all, symbol, text)), []);
   useEffect(() => saveQuantities(quantities), [quantities]);
@@ -477,7 +484,7 @@ export function useOrders(session: OmsSession, notice: (text: string, stays?: bo
 
   return {
     ...{ account, setAccount, venue, setVenue, ready, connected: ready && status === 'connected' && error === null, simulated: !isReal(venue) },
-    ...{ qtyOf, setQty, place: (...order) => void place(...order), placing },
+    ...{ dropQuestion, qtyOf, setQty, place: (...order) => void place(...order), placing },
     ...{ brackets, positions, fills, lines, busy, error, refresh, move, close, reverse, question: asked?.question ?? null, answer },
     ...{ safeguards, setLimits, stopTrading, closeAll, resumeTrading: () => void halt('resume'), stopping },
   };

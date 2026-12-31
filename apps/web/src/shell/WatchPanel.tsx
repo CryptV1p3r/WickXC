@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { ErrorBoundary } from '../ui/ErrorBoundary.tsx';
+
 const SHARE_KEY = 'qt.shell.details-share';
 const DEFAULT_SHARE = 0.42;
 const [LEAST, MOST] = [0.12, 0.85];
@@ -14,7 +16,7 @@ function loadShare(): number {
 }
 
 /** The watchlist over the selected symbol's details, with a bar between them to drag. A double click puts it back. */
-export function WatchPanel({ list, details }: { list: ReactNode; details: ReactNode }) {
+export function WatchPanel({ list, details }: { list: () => ReactNode; details: () => ReactNode }) {
   const [share, setShare] = useState(loadShare);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -26,7 +28,11 @@ export function WatchPanel({ list, details }: { list: ReactNode; details: ReactN
   }, [share]);
   return (
     <div ref={box} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col">{list}</div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ErrorBoundary name="Watchlist" hint="The details below still work.">
+          {list}
+        </ErrorBoundary>
+      </div>
       <div
         role="separator"
         aria-orientation="horizontal"
@@ -42,7 +48,9 @@ export function WatchPanel({ list, details }: { list: ReactNode; details: ReactN
         onDoubleClick={() => setShare(DEFAULT_SHARE)}
       />
       <div className="min-h-0 shrink-0" style={{ height: `${share * 100}%` }}>
-        {details}
+        <ErrorBoundary name="Symbol details" hint="The list above still works.">
+          {details}
+        </ErrorBoundary>
       </div>
     </div>
   );

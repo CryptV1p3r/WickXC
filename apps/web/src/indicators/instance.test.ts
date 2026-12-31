@@ -117,6 +117,10 @@ describe('computing the indicators of a pane', () => {
     const wrong = computePaneIndicators(catalog, bars, [newInstance('gone', 'x'), { ...newInstance('macd', 'y'), params: { fast: 30, slow: 10 } }, plain]);
     expect(wrong.indicators.map((x) => x.key)).toEqual(['a']);
     expect(wrong.errors).toHaveLength(2);
+    // Numbers that cannot be drawn cost their own indicator, not the chart.
+    const undrawn = computePaneIndicators(catalog, bars, [{ ...newInstance('rsi', 'z'), styles: null as never }, plain]);
+    expect(undrawn.indicators.map((x) => x.key)).toEqual(['a']);
+    expect(undrawn.errors).toEqual([expect.stringContaining(`${spec('rsi').name}: `)]);
   });
 
   it('formats values by where they are drawn and how large they are', () => {

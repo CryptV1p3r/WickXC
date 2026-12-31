@@ -21,4 +21,8 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
   silently. Keep what it records on `window`.
 * E2E on a phone: a box goes on rolling after `drag`, and Chrome takes a tap in that time to stop it and sends no click. Wait for the
   box's `scrollend` before the next tap (`fundamentals.spec.ts`).
+* Breaking a part on purpose (`broken-panels.spec.ts`): the spec makes the browser refuse one attribute (`breakAt(page, 'data-testid=risk-panel')`), so
+  React fails while it draws that element and the app needs no switch for it. Every button on the right rail is tried by itself; a new dock tab,
+  window or phone page needs a line in its list. What breaks in the first second after its boundary opened is tried again unseen, so wait it out
+  before you break something that a fresh start does not bring back, such as an open menu.
 * Playwright screenshots land in `apps/web/e2e/screenshots/` (`QT_SCREENSHOT_DIR`).

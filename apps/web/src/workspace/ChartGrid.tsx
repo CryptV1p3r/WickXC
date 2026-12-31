@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 
+import { ErrorBoundary } from '../ui/ErrorBoundary.tsx';
 import { boundaries, splitterSegments, template, type Layout } from './layouts.ts';
 
 interface ChartGridProps {
@@ -9,7 +10,12 @@ interface ChartGridProps {
   active: number;
   /** Shows only the active chart; the others stay behind it, so they come back as they were. */
   maximized: boolean;
+  /** Draws a pane. What it throws stops that chart alone. */
   renderPane: (index: number) => ReactNode;
+  /** What a pane shows: a chart that stopped starts again when one of these changes. */
+  resetOn: (index: number) => readonly unknown[];
+  /** What still works while a chart does not. */
+  hint: string;
   onResize: (axis: 'cols' | 'rows', index: number, delta: number) => void;
 }
 
@@ -22,7 +28,7 @@ function offset(tracks: readonly number[], index: number): number {
  * The split-pane grid: panes placed on the layout's tracks, with a splitter on every boundary
  * between tracks that resizes the two tracks beside it.
  */
-export function ChartGrid({ layout, cols, rows, active, maximized, renderPane, onResize }: ChartGridProps) {
+export function ChartGrid({ layout, cols, rows, active, maximized, renderPane, resetOn, hint, onResize }: ChartGridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
   const single = layout.cells.length === 1;
   const alone = maximized && !single;
@@ -70,7 +76,9 @@ export function ChartGrid({ layout, cols, rows, active, maximized, renderPane, o
           className={`min-h-0 min-w-0 overflow-hidden bg-panel ${alone && i === active ? 'absolute inset-0 z-30' : 'relative'} ${i === active && !single && !alone ? 'after:pointer-events-none after:absolute after:inset-0 after:z-20 after:border after:border-ink-muted' : ''}`}
           style={alone && i === active ? undefined : { gridColumn: `${cell.col + 1} / span ${cell.colSpan}`, gridRow: `${cell.row + 1} / span ${cell.rowSpan}` }}
         >
-          {renderPane(i)}
+          <ErrorBoundary name="This chart" hint={hint} resetOn={resetOn(i)}>
+            {() => renderPane(i)}
+          </ErrorBoundary>
         </div>
       ))}
       {!alone && boundaries(cols, 100).flatMap((at, i) =>

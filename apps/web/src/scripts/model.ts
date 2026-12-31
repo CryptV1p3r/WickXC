@@ -52,12 +52,22 @@ export const SAMPLES: readonly Sample[] = [
   { id: 'volume', name: 'Volume spikes', about: 'Volume against its average, with an alert', source: volume },
 ];
 
+/** What is said of a script that broke the checker itself. The scripts are read as the page opens: without this, one such script kept it from ever opening. */
+const unreadable = (error: unknown): ScriptInfo => ({
+  ...{ ok: false, version: 6, title: '', short_title: '', overlay: true, behind_chart: true, inputs: [], plots: [], alerts: [], zones: [] },
+  diagnostics: [{ severity: 'error', message: `This script could not be checked: ${error instanceof Error ? error.message : String(error)}`, start: 0, end: 0, line: 1, column: 1 }],
+});
+
 const checked = new Map<string, ScriptInfo>();
 /** What a script declares and what is wrong with it, remembered for the last few texts. */
 export function checkScript(source: string): ScriptInfo {
   let info = checked.get(source);
   if (info === undefined) {
-    info = scriptCheck(source);
+    try {
+      info = scriptCheck(source);
+    } catch (error) {
+      info = unreadable(error);
+    }
     checked.set(source, info);
     if (checked.size > 24) checked.delete(checked.keys().next().value as string);
   }

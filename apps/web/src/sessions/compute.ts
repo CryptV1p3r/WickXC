@@ -105,15 +105,17 @@ export function paneSessions(bars: readonly NormalizedBar[], setup: SessionSetup
   const start = first.ts_open;
   const end = last.ts_open + step;
   const templates = allTemplates(setup);
-  const shading = shadingFor(
-    templates.filter((t) => setup.shaded.includes(t.id)),
-    start,
-    end,
-  );
-  let out: PaneSessions = { ...NO_PANE_SESSIONS, scene: { ...EMPTY_SCENE, shading } };
-  const chosen = templates.find((t) => t.id === setup.analytics);
-  if (chosen !== undefined && analytics !== null) {
-    try {
+  let out: PaneSessions = NO_PANE_SESSIONS;
+  // A session that cannot be worked out says why in the panel, and the chart does without it.
+  try {
+    const shading = shadingFor(
+      templates.filter((t) => setup.shaded.includes(t.id)),
+      start,
+      end,
+    );
+    out = { ...NO_PANE_SESSIONS, scene: { ...EMPTY_SCENE, shading } };
+    const chosen = templates.find((t) => t.id === setup.analytics);
+    if (chosen !== undefined && analytics !== null) {
       // Windows from a day before the first bar, so a session open when the data starts counts.
       const windows = templateWindows(chosen, start - DAY_MS, end).map((w) => ({ start_ms: w.start_ms, end_ms: w.end_ms }));
       const a = analytics(sessionBars(bars), windows, analyticsConfig(setup));
@@ -133,9 +135,9 @@ export function paneSessions(bars: readonly NormalizedBar[], setup: SessionSetup
         },
         note: null,
       };
-    } catch (error) {
-      out = { ...out, note: error instanceof Error ? error.message : String(error) };
     }
+  } catch (error) {
+    out = { ...out, note: error instanceof Error ? error.message : String(error) };
   }
   slots[slot] = out;
   return out;
