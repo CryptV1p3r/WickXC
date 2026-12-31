@@ -45,6 +45,14 @@ paths:
 * The OMS `/health` route needs the bearer token like every other route (start.sh and the E2E
   helpers send it); curl reads the header from a `-K <(…)` config so a token never appears on a
   command line.
+* OMS: the limits and the stop of an account (`safeguards.py`) are asked in `Engine.submit`, under the bracket's lock and right before it is
+  stored, so a new way to send orders needs nothing if it goes through `submit`. One that closes something first (`reverse.py`) asks
+  `require_reversal` before it closes. A stop never keeps a stop order, a target or a close from going out.
+* OMS: a day's result adds dollars: `InstrumentSpec.currency` and `multiplier` say what a price is worth, so a new venue adapter fills both in
+  (IBKR and Tradovate read them, others derive the currency from the symbol). A market without a known dollar currency opens nothing while a
+  limit is set. `realized_pnl` of a bracket itself still ignores the contract size.
+* OMS: what a bracket had made when the day began is stored (`day_starts`), so a restart keeps the day's result. A bracket that has seen no
+  price yet is worth its entry, never the market's last known price, which can be old: the limit could close a new position over a price from hours ago.
 * A buy and a sell on one market are two positions, each with its own stop and target (decided on 2026-12-24): a Sell never closes
   or shrinks a Buy. The paper venue keys positions by account, symbol and side (`position_id` ends in `:long` or `:short`), and sorts a
   state file from before that by its fills. Risk adds both sides up, and leaves out a market where they come to nothing.

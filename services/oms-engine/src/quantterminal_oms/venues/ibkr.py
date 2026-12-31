@@ -248,7 +248,12 @@ class IbkrVenue(Venue):
             raise VenueConfigError(f"IBKR reports no tick size for {symbol}")
         lot = _number(d.sizeIncrement) or 1.0
         return InstrumentSpec(
-            symbol=symbol, tick_size=tick, lot_size=lot, min_qty=_number(d.minSize) or lot
+            symbol=symbol,
+            tick_size=tick,
+            lot_size=lot,
+            min_qty=_number(d.minSize) or lot,
+            multiplier=_number(contract.multiplier) or 1.0,
+            currency=contract.currency or None,
         )
 
     async def subscribe(self, symbol: str) -> None:

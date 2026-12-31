@@ -153,6 +153,7 @@ async def test_sign_in_is_retried_after_a_penalty_and_secrets_stay_out_of_logs(
     assert "********" in repr(venue.credentials)
     spec = await venue.instrument(ES)
     assert (spec.tick_size, spec.lot_size, spec.min_qty) == (0.25, 1.0, 1.0)
+    assert (spec.multiplier, spec.currency, spec.in_dollars) == (50.0, "USD", True)
     with pytest.raises(VenueConfigError, match="does not list"):
         await venue.instrument("NQH6")
     await venue.stop()

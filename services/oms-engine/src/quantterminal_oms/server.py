@@ -20,6 +20,7 @@ brackets use)::
     kind = "paper"
     live = true                           # fill at live Binance and Hyperliquid prices
     taker_fee = 0.0005                    # state: <database directory>/paper.state.json
+    # An instrument whose name does not say what it is priced in (AAPL) can add currency = "USD".
     instruments = { "BTC-USDT" = { tick_size = 0.1, lot_size = 0.001, min_qty = 0.001 } }
 
     [venues.hyperliquid]
@@ -650,6 +651,11 @@ def _paper(name: str, raw: Mapping[str, Any], ctx: _Context) -> Venue:
                 tick_size=_float(spec, "tick_size", f"{where}.instruments.{symbol}", 0.0),
                 lot_size=_float(spec, "lot_size", f"{where}.instruments.{symbol}", 0.0),
                 min_qty=_float(spec, "min_qty", f"{where}.instruments.{symbol}", 0.0),
+                currency=(
+                    _str(spec, "currency", f"{where}.instruments.{symbol}")
+                    if "currency" in spec
+                    else None
+                ),
             )
         except ValueError as error:
             raise ConfigError(f"{where}.instruments.{symbol}: {error}") from None

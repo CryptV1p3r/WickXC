@@ -13,6 +13,7 @@ import { omsSocketBase, socketProtocols } from '../oms/socket.ts';
 import { OmsError, omsRequest } from '../screener/omsAlerts.ts';
 import { defaultExits, linesOf, moveProblem, moveRequest, newsOf, placedText, qtyText, withBracket, withFills, type BracketRow, type FillRow, type OrderLine, type Side } from './orders.ts';
 import { defaultQty, loadQuantities, readQty, saveQuantities, withQty, type Quantities } from './quantity.ts';
+import { closeAllQuestion, isSafeguards, stopNews, stopQuestion, type SafeguardsRow } from './safeguards.ts';
 
 /** `PortfolioPosition` as the OMS returns it. */
 export interface PositionRow {
@@ -31,9 +32,15 @@ export interface OrderQuestion {
   title: string;
   text: string;
   action: string;
+  /** Another way to do it, if there is one. */
+  second?: string;
+  /** What the button that changes nothing says. */
+  no?: string;
   /** Closing or cancelling, as opposed to moving. */
   ends: boolean;
 }
+
+export type OrderAnswer = 'yes' | 'second' | 'no';
 
 export interface Orders {
   account: string;
@@ -73,7 +80,18 @@ export interface Orders {
   /** Closes the position and opens the same quantity the other way. */
   reverse: (line: OrderLine) => void;
   question: OrderQuestion | null;
-  answer: (yes: boolean) => void;
+  answer: (answer: OrderAnswer) => void;
+  /** The account's limits, today's result and its stop; `null` until the OMS has said, or if it is too old to know them. */
+  safeguards: SafeguardsRow | null;
+  /** Replaces both limits. Gives the reason if the OMS refuses, `null` when they hold. */
+  setLimits: (dailyLoss: number | null, largestOrder: number | null) => Promise<string | null>;
+  /** Asks, then cancels every order, closes every position and refuses new orders. */
+  stopTrading: () => void;
+  /** Asks, then closes the positions that a stop left open. */
+  closeAll: () => void;
+  resumeTrading: () => void;
+  /** A stop or a resume is under way. */
+  stopping: boolean;
 }
 
 const ACCOUNT_KEY = 'qt.trade.account';
@@ -83,6 +101,8 @@ const POLL_MS = { open: 15_000, closed: 3_000 };
 const GATHER_MS = 200;
 const RETRY_MS = { first: 1_000, most: 30_000 };
 const MOST_FILLS = 1_000;
+/** Prices move today's result: it is read again this often at most. */
+const SAFEGUARDS_MS = 2_000;
 /** A venue may report a fill this long after it happened. */
 const LATE_FILL_MS = 15 * 60_000;
 const NONE: ReadonlySet<string> = new Set();
@@ -97,8 +117,8 @@ const storedAccount = (): string => {
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const isBracket = (value: unknown): value is BracketRow => typeof value === 'object' && value !== null && typeof (value as BracketRow).order?.order_id === 'string' && Array.isArray((value as BracketRow).order.take_profit_legs);
 
-/** `onFill` hears that something was bought or sold since the last look. */
-export function useOrders(session: OmsSession, notice: (text: string) => void, onFill: () => void): Orders {
+/** `notice` shows a message, one that `stays` until it is closed; `onFill` hears that something was bought or sold since the last look. */
+export function useOrders(session: OmsSession, notice: (text: string, stays?: boolean) => void, onFill: () => void): Orders {
   const { connection: oms, status, venues } = session;
   const [account, setAccountState] = useState(storedAccount);
   const [venue, setVenue] = useState('paper');
@@ -112,7 +132,9 @@ export function useOrders(session: OmsSession, notice: (text: string) => void, o
   /** Where lines were dragged to, until the OMS has answered. */
   const [moved, setMoved] = useState<ReadonlyMap<string, number>>(new Map());
   const [closing, setClosing] = useState<ReadonlySet<string>>(NONE);
-  const [asked, setAsked] = useState<{ question: OrderQuestion; run: () => void; drop: () => void } | null>(null);
+  const [asked, setAsked] = useState<{ question: OrderQuestion; run: (answer: 'yes' | 'second') => void; drop: () => void } | null>(null);
+  const [safeguards, setSafeguards] = useState<SafeguardsRow | null>(null);
+  const [stopping, setStopping] = useState(false);
   const ready = oms.token !== '' && status !== 'signed-out';
   const say = useRef(notice);
   say.current = notice;
@@ -160,11 +182,32 @@ export function useOrders(session: OmsSession, notice: (text: string) => void, o
     if (before !== null) filled.current();
   }, [oms, account]);
 
+  /** The last word on the account's limits. What was asked for before the one that is `shown` is out of date and left out. */
+  const guard = useRef<{ row: SafeguardsRow | null; asked: number; shown: number; next: number }>({ row: null, asked: 0, shown: 0, next: 0 });
+  const chosen = useRef(account);
+  chosen.current = account;
+  const takeSafeguards = useCallback((row: SafeguardsRow | null, asked = ++guard.current.asked) => {
+    if (asked < guard.current.shown || (row !== null && row.account_id !== chosen.current)) return;
+    const news = row === null ? null : stopNews(guard.current.row, row);
+    guard.current.row = row;
+    guard.current.shown = asked;
+    setSafeguards(row);
+    // The cancels and closes that follow must not push this one off the screen.
+    if (news !== null) say.current(news, row?.stopped?.by === 'daily_loss');
+  }, []);
+  const readSafeguards = useCallback(async () => {
+    const id = ++guard.current.asked;
+    guard.current.next = Date.now() + SAFEGUARDS_MS;
+    const row = await omsRequest<unknown>(oms, 'GET', `/v1/accounts/${encodeURIComponent(account)}/safeguards`).catch(() => undefined);
+    if (isSafeguards(row)) takeSafeguards(row, id);
+  }, [oms, account, takeSafeguards]);
+
   const reading = useRef(0);
   const refresh = useCallback(async () => {
     if (!ready) return;
     const id = ++reading.current;
     void readFills();
+    void readSafeguards();
     try {
       const own = encodeURIComponent(account);
       const [rows, held] = await Promise.all([
@@ -187,7 +230,7 @@ export function useOrders(session: OmsSession, notice: (text: string) => void, o
     } catch (e) {
       if (id === reading.current) setError(message(e));
     }
-  }, [oms, account, ready, take, show, readFills]);
+  }, [oms, account, ready, take, show, readFills, readSafeguards]);
 
   // Another account or OMS starts empty, and without news of brackets it had before.
   useEffect(() => {
@@ -199,8 +242,9 @@ export function useOrders(session: OmsSession, notice: (text: string) => void, o
     setMoved(new Map());
     setClosing(NONE);
     setAsked(null);
+    takeSafeguards(null);
     void refresh();
-  }, [refresh, show]);
+  }, [refresh, show, takeSafeguards]);
   useEffect(() => {
     if (!ready) return undefined;
     const timer = window.setInterval(() => document.visibilityState === 'visible' && void refresh(), streaming ? POLL_MS.open : POLL_MS.closed);
@@ -211,7 +255,7 @@ export function useOrders(session: OmsSession, notice: (text: string) => void, o
   useEffect(() => {
     if (!ready) return undefined;
     let socket: WebSocket | null = null;
-    let [retry, gather, wait]: [number, number, number] = [0, 0, RETRY_MS.first];
+    let [retry, gather, later, wait]: [number, number, number, number] = [0, 0, 0, RETRY_MS.first];
     let ended = false;
     const latest = new Map<string, BracketRow>();
     const flush = () => {
@@ -225,6 +269,12 @@ export function useOrders(session: OmsSession, notice: (text: string) => void, o
         take(row);
       }
       if (news) void refresh();
+      // Prices moved today's result. The last price before a quiet spell counts too, so the read is put off, never dropped.
+      if (later === 0)
+        later = window.setTimeout(() => {
+          later = 0;
+          void readSafeguards();
+        }, Math.max(0, guard.current.next - Date.now()));
     };
     const open = () => {
       socket = new WebSocket(omsSocketBase(oms, '/v1/stream'), socketProtocols(oms));
@@ -240,6 +290,7 @@ export function useOrders(session: OmsSession, notice: (text: string) => void, o
           return;
         }
         const { type, data } = (sent ?? {}) as { type?: unknown; data?: unknown };
+        if (type === 'safeguards' && isSafeguards(data)) takeSafeguards(data);
         if (type !== 'bracket' || !isBracket(data) || data.order.account_id !== account) return;
         latest.set(data.order.order_id, data);
         if (gather === 0) gather = window.setTimeout(flush, GATHER_MS);
@@ -256,10 +307,11 @@ export function useOrders(session: OmsSession, notice: (text: string) => void, o
       ended = true;
       window.clearTimeout(retry);
       window.clearTimeout(gather);
+      window.clearTimeout(later);
       socket?.close();
       setStreaming(false);
     };
-  }, [oms, account, ready, take, refresh]);
+  }, [oms, account, ready, take, refresh, takeSafeguards, readSafeguards]);
 
   const lines = useMemo(
     () =>
@@ -391,16 +443,42 @@ export function useOrders(session: OmsSession, notice: (text: string) => void, o
     setPlacing(false);
   };
 
-  const answer = (yes: boolean) => {
+  const answer = (given: OrderAnswer) => {
     if (asked === null) return;
     setAsked(null);
-    if (yes) asked.run();
-    else asked.drop();
+    if (given === 'no') asked.drop();
+    else asked.run(given);
   };
+
+  const accountPath = `/v1/accounts/${encodeURIComponent(account)}`;
+  const setLimits = async (dailyLoss: number | null, largestOrder: number | null) => {
+    try {
+      takeSafeguards(await omsRequest<SafeguardsRow>(oms, 'PUT', `${accountPath}/safeguards`, { daily_loss_limit: dailyLoss, max_order_value: largestOrder }));
+      return null;
+    } catch (e) {
+      return message(e);
+    }
+  };
+  const halt = async (what: 'stop' | 'resume', body?: { close_positions: boolean }) => {
+    setStopping(true);
+    try {
+      takeSafeguards(await omsRequest<SafeguardsRow>(oms, 'POST', `${accountPath}/${what}`, body));
+    } catch (e) {
+      say.current(`Trading was not ${what === 'stop' ? 'stopped' : 'resumed'}: ${message(e)}`);
+    }
+    setStopping(false);
+    void refresh();
+  };
+  const stopTrading = () => {
+    const venuesInUse = [...new Set(known.current.filter((b) => !b.terminal).map((b) => b.order.venue))];
+    setAsked({ question: stopQuestion(account, known.current, venuesInUse.filter(isReal)), run: (given) => void halt('stop', { close_positions: given === 'yes' }), drop: () => undefined });
+  };
+  const closeAll = () => setAsked({ question: closeAllQuestion(known.current), run: () => void halt('stop', { close_positions: true }), drop: () => undefined });
 
   return {
     ...{ account, setAccount, venue, setVenue, ready, connected: ready && status === 'connected' && error === null, simulated: !isReal(venue) },
     ...{ qtyOf, setQty, place: (...order) => void place(...order), placing },
     ...{ brackets, positions, fills, lines, busy, error, refresh, move, close, reverse, question: asked?.question ?? null, answer },
+    ...{ safeguards, setLimits, stopTrading, closeAll, resumeTrading: () => void halt('resume'), stopping },
   };
 }

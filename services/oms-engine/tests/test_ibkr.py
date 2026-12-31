@@ -124,6 +124,7 @@ async def test_contracts_capabilities_and_instrument() -> None:
     assert (caps.reduce_only, caps.reserves_balance) == (False, False)
     spec = await venue.instrument(ES)
     assert (spec.tick_size, spec.lot_size, spec.min_qty) == (0.25, 1.0, 1.0)
+    assert (spec.multiplier, spec.currency, spec.in_dollars) == (50.0, "USD", True)
     with pytest.raises(VenueConfigError, match="no contract configured"):
         await venue.instrument("NQ-2026-03")
     with pytest.raises(VenueConfigError, match="does not know"):

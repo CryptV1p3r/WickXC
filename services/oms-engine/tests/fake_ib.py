@@ -289,6 +289,7 @@ class FakeIB:
             qualified = copy.copy(contract)
             qualified.conId = 495_512_000 + len(contract.symbol)
             qualified.multiplier = self.multiplier
+            qualified.currency = qualified.currency or "USD"
             out.append(qualified)
         return out
 

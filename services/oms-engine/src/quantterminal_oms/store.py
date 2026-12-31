@@ -13,7 +13,7 @@ import json
 import logging
 import sqlite3
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -76,6 +76,15 @@ CREATE TABLE IF NOT EXISTS journal (
     commands TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS journal_bracket ON journal (order_id, seq);
+CREATE TABLE IF NOT EXISTS safeguards (
+    account_id TEXT PRIMARY KEY,
+    doc TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS day_starts (
+    order_id TEXT PRIMARY KEY REFERENCES brackets (order_id),
+    day INTEGER NOT NULL,
+    pnl REAL NOT NULL
+);
 """
 
 _EVENT: TypeAdapter[Event] = TypeAdapter(Event)
@@ -273,6 +282,25 @@ class Store:
                 (b.model_dump_json(), b.updated_at, b.order_id),
             )
 
+    def save_safeguards(self, account_id: str, doc: str) -> None:
+        """Replaces the limits and the stop of an account (see :mod:`.safeguards`)."""
+        with self._transaction() as con:
+            con.execute(
+                "INSERT INTO safeguards (account_id, doc) VALUES (?, ?)"
+                " ON CONFLICT (account_id) DO UPDATE SET doc = excluded.doc",
+                (account_id, doc),
+            )
+
+    def save_day_starts(self, day: int, results: Mapping[str, float]) -> None:
+        """What brackets had made when ``day`` began. Those of other days are deleted."""
+        with self._transaction() as con:
+            con.execute("DELETE FROM day_starts WHERE day <> ?", (day,))
+            con.executemany(
+                "INSERT INTO day_starts (order_id, day, pnl) VALUES (?, ?, ?)"
+                " ON CONFLICT (order_id) DO UPDATE SET day = excluded.day, pnl = excluded.pnl",
+                [(order_id, day, pnl) for order_id, pnl in results.items()],
+            )
+
     @staticmethod
     def _index_orders(con: sqlite3.Connection, b: ManagedBracket) -> None:
         con.executemany(
@@ -319,6 +347,22 @@ class Store:
         return self._decoded(
             self._read("SELECT order_id, doc FROM brackets WHERE terminal = 0 ORDER BY created_at")
         )
+
+    def ended_since(self, ts: int) -> list[ManagedBracket]:
+        """Brackets without any work left whose last event was at ``ts`` (epoch ms) or later."""
+        return self._decoded(
+            self._read(
+                "SELECT order_id, doc FROM brackets WHERE terminal = 1 AND updated_at >= ?", (ts,)
+            )
+        )
+
+    def safeguards(self) -> list[str]:
+        """The saved limits and stops of every account that has any."""
+        return [str(doc) for (doc,) in self._read("SELECT doc FROM safeguards")]
+
+    def day_starts(self, day: int) -> dict[str, float]:
+        rows = self._read("SELECT order_id, pnl FROM day_starts WHERE day = ?", (day,))
+        return {str(order_id): float(pnl) for order_id, pnl in rows}
 
     def _decoded(self, rows: list[tuple[Any, ...]]) -> list[ManagedBracket]:
         out: list[ManagedBracket] = []

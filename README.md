@@ -123,6 +123,12 @@ once is known to others: cancel it at the exchange, then make a new one.
 * **Sell and Buy** at the top left of the chart light up red and blue once the OMS is connected. One press places a paper
   trade at the market in the quantity between them, with a stop 0.5 % and a target 1 % away that you can drag. A buy and a
   sell on the same market are two positions side by side. On a real account the buttons open the order ticket first.
+* **Limits and a stop button**, for each account, at the top of the **Trade** panel. With a daily loss limit, reaching it
+  cancels every order, closes every position and refuses new orders until 00:00 UTC; the loss can end a little above the
+  limit, because prices can jump. A largest order refuses anything worth more. **Stop trading**, also beside the Buy button,
+  cancels and closes everything after you confirm it, or leaves your positions to their stops and targets, until you press
+  **Resume trading**. The OMS keeps all three, so they also hold for alerts, copied strategies and programs, with the app
+  closed. They see only what was opened through WickXC, not positions opened at the exchange itself.
 * The **economic calendar** fills itself: open it and this week's releases of the US, the euro area, the UK and Canada
   are there, with the previous figures, a countdown to the next one, and the actual figure soon after its office publishes
   it. Dates and figures come from the offices themselves; there are no forecasts. The rate decisions of the Bank of England

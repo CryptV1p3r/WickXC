@@ -167,11 +167,14 @@ class ManagedBracket(BaseModel):
     @property
     def unrealized_pnl(self) -> float:
         """P&L of the open position at the last price, before the fees of closing it."""
+        return self.open_pnl_at(self.progress.last_price)
+
+    def open_pnl_at(self, price: float | None) -> float:
         p = self.progress
-        if p.position <= 0 or p.entry_avg is None or p.last_price is None:
+        if p.position <= 0 or p.entry_avg is None or price is None:
             return 0.0
         sign = 1.0 if self.order.side == "BUY" else -1.0
-        return sign * (p.last_price - p.entry_avg) * p.position
+        return sign * (price - p.entry_avg) * p.position
 
     @property
     def terminal(self) -> bool:
