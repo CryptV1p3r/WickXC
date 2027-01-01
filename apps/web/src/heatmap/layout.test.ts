@@ -4,7 +4,7 @@ import { cameraOn, clampCamera, groupOnScreen, HEADER_HEIGHT, hitTest, layoutMap
 import type { Tile } from './model.ts';
 
 const tile = (id: string, size: number, group = '', value: number | null = 0.01): Tile =>
-  ({ id, label: id, name: id, group, size, value, price: null, change: {}, cap: null, volume: null, interest: null, funding: null, weight: null, closedAt: null, image: null, instrument: null });
+  ({ id, label: id, name: id, group, size, value, price: null, change: {}, cap: null, volume: null, interest: null, funding: null, weight: null, closedAt: null, icon: null, instrument: null });
 
 const W = 1_200;
 const H = 700;

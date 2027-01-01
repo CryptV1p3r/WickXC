@@ -1,13 +1,13 @@
 /**
- * Names and logos of companies and funds, read from the answers the heatmap keeps on this device.
- * Nothing is fetched for them: a list shows a share's logo once a map has been opened.
+ * Names of companies and funds, read from the answers the heatmap keeps on this device.
+ * Nothing is fetched for them: a list shows a share's name once a map has been opened.
  */
 
 import type { MarketQuote } from '@quantterminal/sdk';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { etfsFeed, fundFeed, marketFeeds, membersFeed, stocksFeed, type Feed, type FundId } from './feeds.ts';
-import { properName, tickerOf, type Picture } from './model.ts';
+import { properName, tickerOf } from './model.ts';
 
 /** Pages of 250 a map asks for: every tokenized ETF, every tokenized stock, the heaviest members of an index. */
 export const ETF_PAGES = 2;
@@ -16,13 +16,12 @@ export const MEMBER_PAGES = 2;
 
 const pages = <T>(count: number, feed: (page: number) => T): T[] => Array.from({ length: count }, (_, i) => feed(i + 1));
 const FUNDS: readonly FundId[] = ['sp500', 'nasdaq100', 'sp100'];
-/** Feeds with logos. Only their keys matter here, so the members need no list of symbols. */
+/** Quotes name what no index fund holds. Only their keys matter here, so the members need no list of symbols. */
 const QUOTES: readonly Feed<MarketQuote[]>[] = [...FUNDS.flatMap((id) => pages(MEMBER_PAGES, (page) => membersFeed(`${id}:${page}`, []))), ...pages(STOCK_PAGES, stocksFeed), ...pages(ETF_PAGES, etfsFeed)];
 const HOLDINGS = [...FUNDS, 'usmarket' as const].map(fundFeed);
 
 export interface Company {
   name: string;
-  image: Picture | null;
 }
 
 let known: { version: number; companies: ReadonlyMap<string, Company> } | null = null;
@@ -33,20 +32,18 @@ export function companies(): ReadonlyMap<string, Company> {
   if (known?.version === version) return known.companies;
   const map = new Map<string, Company>();
   for (const feed of HOLDINGS) {
-    for (const h of marketFeeds.read(feed).value?.holdings ?? []) if (!map.has(tickerOf(h.symbol))) map.set(tickerOf(h.symbol), { name: properName(h.name), image: null });
+    for (const h of marketFeeds.read(feed).value?.holdings ?? []) if (!map.has(tickerOf(h.symbol))) map.set(tickerOf(h.symbol), { name: properName(h.name) });
   }
   for (const feed of QUOTES) {
     for (const q of marketFeeds.read(feed).value ?? []) {
       const ticker = tickerOf(q.symbol);
-      const company = map.get(ticker);
-      if (company === undefined) map.set(ticker, { name: q.name, image: q.image === null ? null : { url: q.image, framed: true } });
-      else if (company.image === null && q.image !== null) map.set(ticker, { ...company, image: { url: q.image, framed: true } });
+      if (!map.has(ticker)) map.set(ticker, { name: q.name });
     }
   }
-  // A company keeps its object while nothing about it changed, so its marks are not drawn again.
+  // A company keeps its object while nothing about it changed, so its rows are not drawn again.
   for (const [ticker, company] of map) {
     const before = known?.companies.get(ticker);
-    if (before !== undefined && before.name === company.name && before.image?.url === company.image?.url) map.set(ticker, before);
+    if (before !== undefined && before.name === company.name) map.set(ticker, before);
   }
   known = { version, companies: map };
   return map;

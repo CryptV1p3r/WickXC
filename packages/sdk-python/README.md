@@ -104,8 +104,12 @@ report["passed"], quant.strategy_hash(spec)
 fundamentals from SEC EDGAR XBRL company facts (set `QT_SEC_USER_AGENT` to an identifying
 User-Agent, as the SEC requires), the macro release calendar from FRED/ALFRED (first-release
 actual and previous values; set `FRED_API_KEY`), S&P 500 constituents and weights from iShares
-IVV holdings, and the crypto market from CoinGecko. `--from-file` loads a payload downloaded
+IVV holdings. `--from-file` loads a payload downloaded
 elsewhere; `--export` writes Parquet that the web workstation imports.
+
+The market caps of coins come from CoinGecko, whose conditions rule out keeping them in a lake. Ask for them with the
+screen that needs them: `quantterminal screen LAKE "coins with market cap above $1B" --coin-caps`, or
+`screener.run(lake, query, coins=market.fetch_coingecko_markets(250))`.
 
 Reports never state a fourth quarter, and cash flows only for the year so far, so those quarters
 are worked out from the reports around them and carry the source `sec-edgar-calculated`. Earnings

@@ -74,13 +74,12 @@ const shareRows = () =>
     id: `${m.symbol.toLowerCase()}-token`,
     symbol: m.symbol.toLowerCase(),
     name: m.name.split(' ')[0],
-    image: null,
     tokenized_market_data: { current_price: m.close * 1.01, market_cap: m.shares * 1e4, total_volume: m.shares * 1e3, ...changes(m.live as number) },
   }));
 
 const FUNDS = ['iShares Core S&P 500 ETF', 'Vanguard Total Stock Market ETF', 'iShares 20+ Year Treasury Bond ETF', 'SPDR Gold Shares', 'iShares Bitcoin Trust ETF', 'ProShares UltraPro QQQ 3x', 'iShares MSCI Emerging Markets ETF', 'VanEck Semiconductor ETF'];
 const fundRows = () =>
-  FUNDS.map((name, i) => ({ id: `fund-${i}`, symbol: `fnd${i}`, name, image: null, tokenized_market_data: { current_price: 100 + i, market_cap: 1e8 / (i + 1), total_volume: 1e6 / (i + 1), ...changes(Math.sin(i * 1.3) * 3) } }));
+  FUNDS.map((name, i) => ({ id: `fund-${i}`, symbol: `fnd${i}`, name, tokenized_market_data: { current_price: 100 + i, market_cap: 1e8 / (i + 1), total_volume: 1e6 / (i + 1), ...changes(Math.sin(i * 1.3) * 3) } }));
 
 /** Coins by market cap, with a change over 24 h of `sin(i × 1.7) × 6` percent. */
 export const COINS = ['BTC', 'ETH', 'USDT', 'XRP', 'BNB', 'SOL', 'USDC', 'DOGE', 'ADA', 'TRX', 'LINK', 'AVAX', 'XLM', 'TON', 'SUI', 'DOT'];
@@ -91,7 +90,6 @@ const coinRows = () =>
     id: { BTC: 'bitcoin', ETH: 'ethereum' }[symbol] ?? symbol.toLowerCase(),
     symbol: symbol.toLowerCase(),
     name: symbol,
-    image: null,
     current_price: PEGGED.has(symbol) ? 1 : 1_000 / (i + 1),
     market_cap: 2e12 / (i + 1) ** 1.6,
     fully_diluted_valuation: 2.4e12 / (i + 1) ** 1.6,

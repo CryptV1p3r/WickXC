@@ -211,7 +211,6 @@ describe('public source parsers', () => {
         id: 'bitcoin',
         symbol: 'btc',
         name: 'Bitcoin',
-        image: 'https://coin-images.coingecko.com/coins/images/1/large/bitcoin.png?1',
         current_price: 45444,
         market_cap: 9.1e11,
         fully_diluted_valuation: 9.5e11,
@@ -224,14 +223,14 @@ describe('public source parsers', () => {
         price_change_percentage_24h_in_currency: 0.5,
         price_change_percentage_1y_in_currency: -49.5,
       },
-      // An image elsewhere is not loaded; a missing figure is null, not zero.
-      { id: 'x', symbol: 'x', name: '', image: 'https://example.test/x.png', price_change_percentage_24h: 2 },
+      // A missing figure is null, not zero.
+      { id: 'x', symbol: 'x', name: '', price_change_percentage_24h: 2 },
       { symbol: 'no id' },
       'junk',
     ]);
     expect(btc).toMatchObject({ symbol: 'BTC', price: 45444, marketCap: 9.1e11, dilutedCap: 9.5e11, volume: 2.3e10, updatedMs: Date.UTC(2026, 11, 22, 15, 15, 55) });
     expect(btc?.change).toEqual({ '1h': -0.0075, '24h': 0.005, '7d': null, '30d': null, '1y': -0.495 });
-    expect(bare).toMatchObject({ symbol: 'X', name: 'X', image: null, price: null, updatedMs: null });
+    expect(bare).toMatchObject({ symbol: 'X', name: 'X', price: null, updatedMs: null });
     expect(bare?.change['24h']).toBe(0.02);
 
     const [brk] = parseAssetQuotes([
@@ -241,10 +240,6 @@ describe('public source parsers', () => {
     expect(brk).toMatchObject({ symbol: 'BRK.B', name: 'Berkshire Hathaway', price: 577 });
     expect(brk?.change['7d']).toBe(0.015);
     expect(() => parseAssetQuotes({ status: { error_code: 429 } })).toThrow(/array/);
-    // A share without a logo of its own comes with the mark of the company that tokenized it.
-    const image = (file: string) => parseAssetQuotes([{ id: 'x', symbol: 'x', image: `https://coin-images.coingecko.com/coins/images/1/large/${file}?1`, tokenized_market_data: {} }])[0]?.image;
-    expect(image('dinari-logo-green-with-margin.png')).toBeNull();
-    expect(image('tjx.png')).toMatch(/tjx\.png/);
   });
 
   it('asks for every window at once', () => {

@@ -174,14 +174,14 @@ describe('coinSnapshot', () => {
 describe('companies', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('takes names from the holdings files and logos from the quotes', async () => {
+  it('takes names from the holdings files first, then from the quotes', async () => {
     const holdings = ['Fund Holdings as of,"Dec 21, 2026"', '', 'Ticker,Name,Sector,Asset Class,Market Value,Weight (%),Notional Value,Quantity,Price,Location,Exchange,Currency,FX Rate,Market Currency,Accrual Date', '"BRKB","BERKSHIRE HATHAWAY INC CLASS B","Financials","Equity","1,000.00","1.60","1,000.00","2.00","500.00","United States","NYSE","USD","1.00","USD","-"', ''].join('\n');
-    const quote = (symbol: string, name: string) => ({ id: `${name}-xstock`, symbol, name, image: `https://assets.coingecko.com/${symbol}.png`, tokenized_market_data: { current_price: 500, market_cap: 1, total_volume: 1 } });
+    const quote = (symbol: string, name: string) => ({ id: `${name}-xstock`, symbol, name, tokenized_market_data: { current_price: 500, market_cap: 1, total_volume: 1 } });
     vi.stubGlobal('fetch', async (url: string) => new Response(url.startsWith('/feeds/') ? holdings : JSON.stringify([quote('brk.b', 'Berkshire'), quote('nvda', 'NVIDIA')])));
     await Promise.all([marketFeeds.ensure(fundFeed('sp500')), marketFeeds.ensure(stocksFeed(1))]);
     expect(marketFeeds.read(fundFeed('sp500')).error).toBeNull();
     const known = companies();
-    expect(known.get('BRKB')).toMatchObject({ name: 'Berkshire Hathaway Inc Class B', image: { framed: true } });
+    expect(known.get('BRKB')).toEqual({ name: 'Berkshire Hathaway Inc Class B' });
     expect(known.get('NVDA')?.name).toBe('NVIDIA');
     expect(companies()).toBe(known);
   });

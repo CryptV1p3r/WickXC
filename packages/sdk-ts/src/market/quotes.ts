@@ -1,7 +1,7 @@
 /**
  * Quotes for whole markets from CoinGecko's keyless API: coins (`/coins/markets`) and the
  * tokenized versions of US stocks and ETFs (`/rwas/markets`), each with its change over five
- * windows and a logo. A tokenized share trades around the clock and follows the listed one, so its
+ * windows. A tokenized share trades around the clock and follows the listed one, so its
  * price and changes stand in for the stock's; its market cap is what was issued on chain, not the
  * company's. Answers are checked field by field: they come from outside.
  */
@@ -17,8 +17,6 @@ export interface MarketQuote {
   /** Upper case: `BTC`, `NVDA`, `BRK.B`. */
   symbol: string;
   name: string;
-  /** An https address on CoinGecko's image hosts. */
-  image: string | null;
   /** US dollars, like every amount here. */
   price: number | null;
   marketCap: number | null;
@@ -37,7 +35,6 @@ export interface MarketQuote {
 /** Most rows the API gives in one answer. */
 export const QUOTES_PER_PAGE = 250;
 const API = 'https://api.coingecko.com/api/v3';
-const IMAGE_HOSTS = new Set(['coin-images.coingecko.com', 'assets.coingecko.com']);
 
 /** Coins by market cap, largest first. */
 export function coinQuotesUrl(page = 1, perPage = QUOTES_PER_PAGE): string {
@@ -53,24 +50,10 @@ export function assetQuotesUrl(type: 'stock' | 'etf', which: { page: number } | 
   return `${API}/rwas/markets?${query.toString()}`;
 }
 
-/** The mark of a company that issues tokenized shares, which stands in where the share itself has no logo. */
-const ISSUER_MARK = /\/(?:dinari|ondo|xstocks|backed)-logo[^/]*$/i;
-
 type Fields = Record<string, unknown>;
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value);
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
-
-function imageUrl(value: unknown): string | null {
-  const address = text(value);
-  if (address === null) return null;
-  try {
-    const url = new URL(address);
-    return url.protocol === 'https:' && IMAGE_HOSTS.has(url.hostname) && !ISSUER_MARK.test(url.pathname) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
 
 function quote(asset: Fields, market: Fields): MarketQuote | null {
   const id = text(asset.id);
@@ -86,7 +69,6 @@ function quote(asset: Fields, market: Fields): MarketQuote | null {
     id,
     symbol: symbol.toUpperCase(),
     name: text(asset.name) ?? symbol.toUpperCase(),
-    image: imageUrl(asset.image),
     price: finite(market.current_price),
     marketCap: finite(market.market_cap),
     dilutedCap: finite(market.fully_diluted_valuation),

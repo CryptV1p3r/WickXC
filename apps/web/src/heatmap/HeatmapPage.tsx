@@ -191,7 +191,7 @@ export function HeatmapPage({ active, store, summaries, watched, version, onWrit
             </PopoverTrigger>
           </Tip>
           <PopoverContent align="end" className="w-[320px] p-2">
-            <SwitchRow label="Logos" on={settings.logos} onChange={(logos) => change({ logos })} testId="heatmap-logos" />
+            {universe.kind !== 'stocks' && universe.kind !== 'etfs' && <SwitchRow label="Coin icons" on={settings.logos} onChange={(logos) => change({ logos })} testId="heatmap-logos" />}
             <SwitchRow label="Figures" on={settings.figures} onChange={(figures) => change({ figures })} testId="heatmap-figures" />
             {(universe.kind === 'stocks' || universe.kind === 'etfs') && (
               <SwitchRow label="Symbols without a price" hint="Shown as grey tiles" on={settings.filters.unpriced} onChange={(unpriced) => change({ filters: { ...settings.filters, unpriced } })} testId="heatmap-unpriced" />

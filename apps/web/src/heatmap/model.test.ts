@@ -12,7 +12,7 @@ const DAY = 86_400_000;
 const MONDAY = Date.UTC(2026, 11, 21);
 
 function quote(symbol: string, given: Partial<MarketQuote> = {}): MarketQuote {
-  return { id: symbol.toLowerCase(), symbol, name: symbol, image: null, price: 100, change: { '1h': 0.001, '24h': 0.01, '7d': 0.05, '30d': 0.1, '1y': 0.5 }, marketCap: 1_000, dilutedCap: 2_000, volume: 10, high24h: null, low24h: null, updatedMs: null, ...given };
+  return { id: symbol.toLowerCase(), symbol, name: symbol, price: 100, change: { '1h': 0.001, '24h': 0.01, '7d': 0.05, '30d': 0.1, '1y': 0.5 }, marketCap: 1_000, dilutedCap: 2_000, volume: 10, high24h: null, low24h: null, updatedMs: null, ...given };
 }
 
 function market(symbol: string, given: Partial<LiveMarketInfo> = {}): LiveMarketInfo {
@@ -89,7 +89,7 @@ describe('charts', () => {
 
 describe('index maps', () => {
   const view = firstView('sp500');
-  const quotes = [quote('AAPL', { name: 'Apple', image: 'https://img/aapl.png' })];
+  const quotes = [quote('AAPL', { name: 'Apple' })];
 
   it('sizes members by what the fund holds and falls back to closing prices', () => {
     const { tiles, unpriced } = indexTiles(view, fund, quotes, sessions, SHOWN, new ChartFinder([], [{ instrument: 'AAPL@nasdaq', assetClass: 'EQUITY' }]));
@@ -97,7 +97,7 @@ describe('index maps', () => {
       ['AAPL', 'Apple', 'Technology', 60],
       ['XOM', 'Xom Corp', 'Energy', 10],
     ]);
-    expect(tiles[0]).toMatchObject({ value: 0.01, closedAt: null, weight: 0.6, instrument: 'AAPL@nasdaq', image: { url: 'https://img/aapl.png', framed: true } });
+    expect(tiles[0]).toMatchObject({ value: 0.01, closedAt: null, weight: 0.6, instrument: 'AAPL@nasdaq', icon: null });
     expect(tiles[1]).toMatchObject({ price: 110, closedAt: MONDAY, weight: 0.1, instrument: null });
     expect(tiles[1]?.value).toBeCloseTo(0.1, 12);
     expect(unpriced).toEqual({ count: 1, share: 0.3 });
