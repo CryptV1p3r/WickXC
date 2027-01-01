@@ -27,12 +27,6 @@ export interface MapView {
   group: GroupId;
 }
 
-/** A tile's logo. Pictures of tokenized shares carry a frame of their issuer's around the logo, which is cut off. */
-export interface Picture {
-  url: string;
-  framed: boolean;
-}
-
 export interface Tile {
   /** Unique within the map. */
   id: string;
@@ -57,7 +51,8 @@ export interface Tile {
   weight: number | null;
   /** The session `price` and `change` are the closes of, epoch ms; `null` for a live price. */
   closedAt: number | null;
-  image: Picture | null;
+  /** The `symbol@venue` whose coin icon it shows, from the app's own set; a share has none. */
+  icon: string | null;
   /** `symbol@venue` of the chart it opens, or `null` when no source here has bars of it. */
   instrument: string | null;
 }
@@ -106,7 +101,7 @@ export const UNIVERSES: readonly Universe[] = [
   { id: 'mine', kind: 'mine', label: 'Saved and watched', sizes: ['volume', 'equal'], colors: ['24h'], groups: ['class', 'none'] },
 ];
 
-const STORED_LABELS: Record<string, string> = { sp500: 'S&P 500 file', crypto: 'Crypto file' };
+const STORED_LABELS: Record<string, string> = { sp500: 'S&P 500 file' };
 
 /** The definition of `id`; a stored snapshot is described on the spot. */
 export function universeOf(id: UniverseId): Universe {
@@ -193,7 +188,7 @@ export const tickerOf = (symbol: string): string => symbol.toUpperCase().replace
 // -- tiles -----------------------------------------------------------------------------------------
 
 const NO_CHANGE: Tile['change'] = {};
-const BARE = { price: null, change: NO_CHANGE, cap: null, volume: null, interest: null, funding: null, weight: null, closedAt: null, image: null, instrument: null } as const;
+const BARE = { price: null, change: NO_CHANGE, cap: null, volume: null, interest: null, funding: null, weight: null, closedAt: null, icon: null, instrument: null } as const;
 
 /** Sizes a tile by `view.size`; `null` when the figure is missing. */
 function sizeFrom(view: MapView, figures: Partial<Record<SizeId, number | null>>): number | null {
@@ -263,7 +258,6 @@ export function indexTiles(view: MapView, fund: FundHoldings, quotes: readonly M
       volume: q?.volume ?? null,
       closedAt: q === undefined ? (closing?.date ?? null) : null,
       weight: all > 0 ? held / all : null,
-      image: pictureOf(quote, true),
       instrument: charts.share(h.symbol),
     });
   }
@@ -284,9 +278,7 @@ export function marketTiles(view: MapView, fund: FundHoldings, quotes: readonly 
   return held;
 }
 
-const pictureOf = (q: MarketQuote | undefined, framed: boolean): Picture | null => (q === undefined || q.image === null ? null : { url: q.image, framed });
-
-const quoteTile = (view: MapView, q: MarketQuote, size: number, instrument: string | null, framed = true): Tile => ({
+const quoteTile = (view: MapView, q: MarketQuote, size: number, instrument: string | null): Tile => ({
   ...BARE,
   id: q.id,
   label: q.symbol,
@@ -298,7 +290,6 @@ const quoteTile = (view: MapView, q: MarketQuote, size: number, instrument: stri
   change: q.change,
   cap: q.marketCap,
   volume: q.volume,
-  image: pictureOf(q, framed),
   instrument,
 });
 
@@ -316,7 +307,7 @@ export function coinTiles(view: MapView, quotes: readonly MarketQuote[], filters
     }
     const size = sizeFrom(view, { cap: q.marketCap, diluted: q.dilutedCap ?? q.marketCap, volume: q.volume });
     if (size === null) continue;
-    data.tiles.push({ ...quoteTile(view, q, size, charts.coin(q.symbol), false), group: view.group === 'none' ? '' : pegged ? 'Stable' : categoryOf(q.id) });
+    data.tiles.push({ ...quoteTile(view, q, size, charts.coin(q.symbol)), icon: `${q.symbol}-USD@binance`, group: view.group === 'none' ? '' : pegged ? 'Stable' : categoryOf(q.id) });
   }
   return data;
 }
@@ -360,6 +351,7 @@ function marketTile(view: MapView, m: LiveMarketInfo, size: number): Tile {
     volume: m.volumeUsd,
     interest: m.openInterestUsd,
     funding,
+    icon: `${m.symbol}@${m.venue}`,
     instrument: `${m.symbol}@${m.venue}`,
   };
 }
@@ -405,7 +397,7 @@ export function ownTiles(view: MapView, summaries: ReadonlyMap<string, BarSeries
       const change = { '24h': base === 0 ? null : (summary.lastClose - base) / Math.abs(base) };
       const size = sizeFrom(view, { volume: summary.day.traded });
       if (size !== null) {
-        tiles.push({ ...BARE, id: instrument, label: instrument.split('@')[0] ?? instrument, name: instrument, group, size, value: changeOf(view, change), price: summary.lastClose, change, volume: summary.day.traded, instrument });
+        tiles.push({ ...BARE, id: instrument, label: instrument.split('@')[0] ?? instrument, name: instrument, group, size, value: changeOf(view, change), price: summary.lastClose, change, volume: summary.day.traded, icon: instrument, instrument });
       }
     }
   }

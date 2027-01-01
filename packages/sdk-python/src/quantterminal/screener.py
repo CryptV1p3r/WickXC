@@ -168,20 +168,57 @@ class ScreenResult:
         )
 
 
+_SNAPSHOT_SCAN = "FROM market_snapshot"
+
+
+def _coins_json(coins: Sequence[Mapping[str, Any]]) -> str:
+    return json.dumps(
+        [
+            {
+                "symbol": c["symbol"],
+                "weight": c["weight"],
+                "as_of": int(c["as_of"].timestamp() * 1000),
+                "source": c["source"],
+            }
+            for c in coins
+        ]
+    )
+
+
+def _with_coins(sql: str, index: int) -> str:
+    """``sql`` reading the coins bound at ``$index`` in place of the lake's snapshots."""
+    if _SNAPSHOT_SCAN not in sql:
+        raise ValueError("the plan reads no market snapshot")
+    shape = '[{"symbol":"VARCHAR","weight":"DOUBLE","as_of":"BIGINT","source":"VARCHAR"}]'
+    return sql.replace(
+        _SNAPSHOT_SCAN,
+        "FROM (SELECT coin.symbol AS symbol, coin.weight AS weight, coin.as_of AS as_of, "
+        "coin.source AS source FROM "
+        f"(SELECT unnest(from_json(CAST(${index} AS VARCHAR), '{shape}')) AS coin))",
+    )
+
+
 def run(
     lake: DataLake,
     query: str | Mapping[str, Any],
     *,
     now_ms: int | None = None,
     options: Mapping[str, Any] | None = None,
+    coins: Sequence[Mapping[str, Any]] | None = None,
 ) -> ScreenResult:
     """Compiles (unless ``query`` is already a plan) and runs a screen. ``elapsed_ms`` times the
-    DuckDB scan alone."""
+    DuckDB scan alone. ``coins`` are the market caps of coins
+    (:func:`quantterminal.market.fetch_coingecko_markets`), which no lake keeps: without them a
+    screen by market cap matches no coin."""
     plan = dict(query) if isinstance(query, Mapping) else compile(query, **dict(options or {}))
     _ensure_tables(lake, plan["tables"])
     params = resolve_params(lake, plan, now_ms)
+    sql: str = plan["sql"]
+    if coins is not None and "market_snapshot" in plan["tables"]:
+        params.append(_coins_json(coins))
+        sql = _with_coins(sql, len(params))
     began = _time.perf_counter()
-    table = lake.con.sql(plan["sql"], params=params).to_arrow_table()
+    table = lake.con.sql(sql, params=params).to_arrow_table()
     elapsed = (_time.perf_counter() - began) * 1000
     return ScreenResult(plan, params, table, elapsed)
 

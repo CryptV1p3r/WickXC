@@ -26,7 +26,7 @@
         "script-src": "'self' 'wasm-unsafe-eval' 'unsafe-eval' blob: 'sha256-J3G0mK2HumCZi9nOgigg9F/xxhJW1O7gOS+o6N5zc3I='",
         "worker-src": "'self' blob:",
         "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data: blob: https://coin-images.coingecko.com https://assets.coingecko.com",
+        "img-src": "'self' data: blob:",
         "font-src": "'self' data:",
         "media-src": "'self' blob: mediastream:",
         "connect-src": "'self' ipc: http://ipc.localhost http: https: ws: wss:",

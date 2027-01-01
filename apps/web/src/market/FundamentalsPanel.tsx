@@ -4,7 +4,6 @@ import { Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactN
 
 import { clockText } from '../chart/dateStyle.ts';
 import { partsAt } from '../chart/timeFormat.ts';
-import { useCompany } from '../heatmap/companies.ts';
 import { properName, tickerOf } from '../heatmap/model.ts';
 import { TileMark } from '../heatmap/TileMark.tsx';
 import { QuoteContext, toneOf, useQuote, type QuoteSource } from '../shell/quotes.ts';
@@ -292,7 +291,7 @@ function KeyFigure({ label, note, testId, children }: { label: string; note?: st
 // -- the company -----------------------------------------------------------------------------------------
 
 function Mark({ symbol, size }: { symbol: string; size: number }) {
-  return <TileMark tile={{ image: useCompany(symbol)?.image ?? null, instrument: null, label: symbol }} size={size} />;
+  return <TileMark tile={{ icon: null, label: symbol }} size={size} />;
 }
 
 const FOUND = 60;

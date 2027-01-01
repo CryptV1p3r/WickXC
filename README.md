@@ -227,8 +227,13 @@ Open them from **New tab** or the right rail. They need no account and no API ke
 
 Color them by the change over an hour, a day, a week, a month or a year. Scroll to zoom, drag to move, click a sector's name
 to open it, click a tile for its card and double-click it for its chart. A click on the color scale shows only those tiles.
-The table view sorts the same figures, and the camera saves the map as an image. CoinGecko answers a few requests a minute
-without a key, so the figures refresh every five minutes; the last ones stay on this device and open at once, also offline.
+The table view sorts the same figures, and the camera saves the map as an image.
+
+The stock, crypto and ETF maps are powered by [CoinGecko API](https://www.coingecko.com/en/api), which answers a few requests
+a minute without a key. The app uses this free access while it is free and noncommercial, and keeps to these
+rules: figures load when you open a map or press refresh, never on a timer. They stay on this device encrypted, open
+at once and offline, and are deleted after 24 hours. The screener takes the market caps of coins from there too, so open the
+crypto map once a day for screens that need them.
 
 The holdings files are fetched by the app's own server when you open a stock heatmap (iShares refuses other pages) and are
 for your personal use: do not redistribute them. The desktop app has no such server: import a holdings file there, from the

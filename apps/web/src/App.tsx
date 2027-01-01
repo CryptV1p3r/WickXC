@@ -33,6 +33,7 @@ import { lakeSeriesOf, type CatalogSeries, type LakeSeries, type StoredSeries } 
 import { loadBars, type LoadResult } from './data/loadBars.ts';
 import { lookFor, rememberLook } from './drawings/defaults.ts';
 import { DRAWING_KINDS, DRAWING_LABELS, TOOL_LABELS, type ChartTool, type Drawing } from './drawings/model.ts';
+import { watchExpiry } from './heatmap/feeds.ts';
 import { HeatmapPage } from './heatmap/HeatmapPage.tsx';
 import { NO_PANE_INDICATORS, computePaneIndicators } from './indicators/compute.ts';
 import { VISIBLE_PROFILE } from './indicators/visibleProfile.ts';
@@ -329,6 +330,7 @@ export function App() {
   const [lakeError, setLakeError] = useState<string | null>(null);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('csv');
   const [activity, setActivity] = useState<string | null>(null);
+  useEffect(watchExpiry, []);
   const [market, setMarket] = useState<MarketStore | null>(null);
   const [marketVersion, setMarketVersion] = useState(0);
   const [sessionSetup, setSessionSetup] = useState<SessionSetup>(loadSessionSetup);

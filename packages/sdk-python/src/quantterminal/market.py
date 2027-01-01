@@ -22,7 +22,8 @@ Sources:
   The SEC asks for a User-Agent that identifies the caller: set ``QT_SEC_USER_AGENT``.
 * **FRED** release calendar and first-release values (ALFRED vintages); needs ``FRED_API_KEY``.
 * **iShares** IVV holdings CSV for S&P 500 constituents, sectors and weights.
-* **CoinGecko** ``/coins/markets`` for the crypto heatmap.
+* **CoinGecko** ``/coins/markets`` for the market caps of coins, handed to a screen and never
+  stored: its terms let figures be kept for a day at most, and only encrypted.
 """
 
 from __future__ import annotations
@@ -466,11 +467,18 @@ class MarketData:
         self.lake = lake
         if not lake.read_only:
             lake.con.execute(MARKET_DATA_DDL)
+            # Earlier versions stored them.
+            lake.con.execute("DELETE FROM market_snapshot WHERE source = 'coingecko'")
 
     def upsert(self, table: MarketTable, rows: Sequence[Row]) -> int:
         """Inserts rows, replacing those with the same key. Returns the number written."""
         if not rows:
             return 0
+        if table == "market_snapshot" and any(r["source"] == "coingecko" for r in rows):
+            raise ValueError(
+                "CoinGecko's figures may not be stored for longer than a day, "
+                "so a lake does not take them"
+            )
         schema = MARKET_SCHEMAS[table]
         arrow = pa.Table.from_pylist([dict(r) for r in rows], schema=schema)
         names = ", ".join(schema.names)

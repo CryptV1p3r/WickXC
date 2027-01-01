@@ -40,6 +40,7 @@ export async function composeHeatmap(map: HTMLCanvasElement, ratio: number, titl
   });
   ctx.textAlign = 'right';
   ctx.fillStyle = PALETTE.muted;
+  ctx.font = `400 14px ${CANVAS_SANS}`;
   ctx.fillText(source, width - 14, height - 18);
   return new Promise((resolve, reject) => out.toBlob((blob) => (blob === null ? reject(new Error('the picture could not be written')) : resolve(blob)), 'image/png'));
 }

@@ -136,7 +136,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     data = commands.add_parser("market", help="load market reference data into the lake")
     data.add_argument("lake", type=Path, help="DuckDB lake file (created if missing)")
-    data.add_argument("dataset", choices=["fundamentals", "sp500", "crypto", "calendar"])
+    data.add_argument("dataset", choices=["fundamentals", "sp500", "calendar"])
     data.add_argument("symbols", nargs="*", help="tickers, for fundamentals")
     data.add_argument("--from-file", type=Path, help="a downloaded payload instead of fetching")
     data.add_argument("--holdings-url", default=IVV_HOLDINGS_URL, help="iShares holdings CSV")
@@ -150,6 +150,11 @@ def _parser() -> argparse.ArgumentParser:
     screen.add_argument("query", help='e.g. "coins with RSI < 30 and positive funding"')
     screen.add_argument("--timeframe", default="1d", help="bars to judge (default: 1d)")
     screen.add_argument("--intraday-timeframe", default="1m", help="pre-market bars (1m)")
+    screen.add_argument(
+        "--coin-caps",
+        action="store_true",
+        help="ask CoinGecko for the market caps of the 250 largest coins (used once, not stored)",
+    )
     screen.add_argument("--explain", action="store_true", help="include the SQL and definitions")
 
     run = commands.add_parser("agent", help="run the chart-to-backtest pipeline on the lake")
@@ -252,12 +257,6 @@ def _market(args: argparse.Namespace) -> dict[str, Any]:
                 )
             else:
                 rows = market.fetch_ishares_holdings(args.holdings_url)
-        elif args.dataset == "crypto":
-            table = "market_snapshot"
-            if args.from_file is not None:
-                rows = market.parse_coingecko_markets(json.loads(args.from_file.read_text()))
-            else:
-                rows = market.fetch_coingecko_markets()
         else:
             table = "macro_events"
             start = args.start or (now.date() - timedelta(days=30))
@@ -337,7 +336,8 @@ def _import(args: argparse.Namespace) -> dict[str, Any]:
 def _screen(args: argparse.Namespace) -> dict[str, Any]:
     options = {"timeframe": args.timeframe, "intraday_timeframe": args.intraday_timeframe}
     with DataLake(args.lake, read_only=args.lake.exists()) as lake:
-        result = screener.run(lake, args.query, options=options)
+        coins = market.fetch_coingecko_markets(250) if args.coin_caps else None
+        result = screener.run(lake, args.query, options=options, coins=coins)
     summary: dict[str, Any] = {
         "command": "screen",
         "query": args.query,
@@ -346,6 +346,8 @@ def _screen(args: argparse.Namespace) -> dict[str, Any]:
         "columns": result.plan["columns"],
         "matches": result.table.to_pylist(),
     }
+    if args.coin_caps:
+        summary["credit"] = "Powered by CoinGecko API (https://www.coingecko.com/en/api)"
     if args.explain:
         summary["explain"] = result.plan["explain"]
         summary["sql"] = result.plan["sql"]

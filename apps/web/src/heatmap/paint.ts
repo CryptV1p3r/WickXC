@@ -91,9 +91,7 @@ function paintTile(ctx: CanvasRenderingContext2D, scene: MapScene, logos: Logos,
   ctx.fillRect(r.x, r.y, r.w, r.h);
   if (r.w < 13 || r.h < 12) return;
   const figureText = formatFigure(tile.value);
-  // Which size of picture to ask for is only known after the layout: a first guess decides whether there is one at all.
-  const sizeGuess = Math.min(84, r.w / 2, r.h / 2.4);
-  const picture = scene.logos ? logos.get(tile.image, tile.instrument, sizeGuess * scene.ratio) : null;
+  const picture = scene.logos && tile.icon !== null ? logos.get(tile.icon) : null;
   const content = contentOf(r.w, r.h, widthOf(ctx, tile.label, 1, LABEL), widthOf(ctx, figureText, 1, FIGURE), picture !== null, scene.figures);
   const gap = content.logo > 0 && content.label > 0 ? content.label * 0.38 : 0;
   const labelHeight = content.label * 1.2;

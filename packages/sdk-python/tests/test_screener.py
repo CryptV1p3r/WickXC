@@ -259,6 +259,49 @@ def test_small_cap_premarket_gappers() -> None:
         assert matched[0]["market_cap"] == pytest.approx(1e9)
 
 
+def test_market_caps_of_coins_come_with_the_call_and_are_not_stored() -> None:
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+
+    def coin(symbol: str, cap: float) -> dict[str, Any]:
+        return {
+            "universe": "crypto",
+            "symbol": symbol,
+            "name": symbol,
+            "sector": "Crypto",
+            "weight": cap,
+            "as_of": now,
+            "source": "coingecko",
+        }
+
+    coins = [coin("BTC", 2e12), coin("DUST", 5e6)]
+    with DataLake() as lake:
+        base = {
+            "venue": "binance",
+            "asset_class": "CRYPTO",
+            "timeframe": "1d",
+            "ts_open": ms(now),
+            **dict.fromkeys(("open", "high", "low", "close"), 10.0),
+            "volume": 1.0,
+        }
+        insert_bars(lake, [{**base, "symbol": s} for s in ("BTCUSDT", "DUSTUSDT", "NEWUSDT")])
+        query = "coins with market cap above $1B"
+        assert screener.run(lake, query).symbols == []
+        result = screener.run(lake, query, coins=coins)
+        assert result.symbols == [("BTCUSDT", "binance")]
+        assert result.table.to_pylist()[0]["market_cap"] == 2e12
+        # A screen that reads no market caps takes them without using them.
+        screener.run(lake, "coins with volume > 0", coins=coins)
+
+        data = MarketData(lake)
+        with pytest.raises(ValueError, match="CoinGecko"):
+            data.upsert("market_snapshot", coins)
+        lake.con.execute(
+            "INSERT INTO market_snapshot (universe, symbol, name, sector, weight, as_of, source) "
+            "VALUES ('crypto', 'BTC', 'Bitcoin', 'Crypto', 1, now()::TIMESTAMP, 'coingecko')"
+        )
+        assert MarketData(lake).table("market_snapshot").num_rows == 0
+
+
 def test_compile_errors_point_at_the_words() -> None:
     query = "coins with rsi < banana"
     with pytest.raises(screener.ScreenerError) as caught:

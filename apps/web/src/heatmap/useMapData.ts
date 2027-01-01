@@ -2,17 +2,14 @@
 
 import { QUOTES_PER_PAGE, type BarSeriesSummary, type FundHoldings, type MarketQuote, type MarketStore, type SnapshotRow } from '@quantterminal/sdk';
 import type { LiveMarketInfo } from '@quantterminal/sdk/live';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useMarketList } from '../live/useMarketList.ts';
 import { ClosesStore } from './closes.ts';
-import { companies, ETF_PAGES, MEMBER_PAGES, STOCK_PAGES } from './companies.ts';
+import { ETF_PAGES, MEMBER_PAGES, STOCK_PAGES } from './companies.ts';
 import { coinsFeed, deviceCache, earlierFundFeed, etfsFeed, fundFeed, marketFeeds, membersFeed, QUOTES_TTL_MS, stocksFeed, type Feed, type FundId } from './feeds.ts';
-import { keepCoins } from './keep.ts';
-import { ChartFinder, coinTiles, etfTiles, indexTiles, marketTiles, ownTiles, storedTiles, tickerOf, venueTiles, type MapData, type MapFilters, type MapView, type Picture, type Tile } from './model.ts';
-
-/** Pages of 250: the coins worth a tile. */
-const COIN_PAGES = 2;
+import { COIN_PAGES } from './keep.ts';
+import { ChartFinder, coinTiles, etfTiles, indexTiles, marketTiles, ownTiles, storedTiles, venueTiles, type MapData, type MapFilters, type MapView } from './model.ts';
 
 const FUNDS: ReadonlySet<string> = new Set<FundId>(['sp500', 'sp100', 'nasdaq100', 'usmarket']);
 const isFund = (universe: string): universe is FundId => FUNDS.has(universe);
@@ -42,7 +39,10 @@ export interface MapState {
   error: string | null;
   /** The members of the index are missing, which a holdings file from iShares would bring. */
   wantsFile: boolean;
+  /** The sources besides CoinGecko; empty when it is the only one. */
   source: string;
+  /** CoinGecko's figures are on the map, so its credit belongs beside it. */
+  coingecko: boolean;
   refresh: () => void;
 }
 
@@ -68,7 +68,7 @@ function feedsOf(universe: string, fund: FundHoldings | null): Feed<MarketQuote[
   return pages(Math.min(MEMBER_PAGES, Math.ceil(members.length / QUOTES_PER_PAGE)), (page) => membersFeed(`${universe}:${page}`, members.slice((page - 1) * QUOTES_PER_PAGE, page * QUOTES_PER_PAGE)));
 }
 
-const SOURCES: Record<string, string> = { coins: 'CoinGecko', etfs: 'CoinGecko', binance: 'Binance', hyperliquid: 'Hyperliquid', mine: 'Your saved bars and the exchanges' };
+const SOURCES: Record<string, string> = { coins: '', etfs: '', binance: 'Binance', hyperliquid: 'Hyperliquid', mine: 'Your saved bars and the exchanges' };
 const NO_ROWS: readonly SnapshotRow[] = [];
 const NO_MARKETS: readonly LiveMarketInfo[] = [];
 
@@ -102,28 +102,37 @@ export function useMapData(view: MapView, filters: MapFilters, { active, summari
   const binance = useMarketList('binance', active);
   const hyperliquid = useMarketList('hyperliquid', active);
 
-  const ask = useCallback(
+  const askFund = useCallback(
     (force: boolean) => {
-      if (isFund(universe)) {
-        void marketFeeds.ensure(fundFeed(universe), force);
-        void marketFeeds.ensure(earlierFundFeed(universe));
-      }
-      for (const feed of feeds) void marketFeeds.ensure(feed, force);
+      if (!isFund(universe)) return;
+      void marketFeeds.ensure(fundFeed(universe), force);
+      void marketFeeds.ensure(earlierFundFeed(universe));
     },
-    [universe, feeds],
+    [universe],
   );
+  // CoinGecko is asked when a map is opened and by the refresh button, never on a timer: its terms.
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!active) {
+      opened.current = null;
+      return;
+    }
+    const again = opened.current === universe;
+    for (const feed of feeds) if (!again || marketFeeds.read(feed).at === null) void marketFeeds.ensure(feed);
+    if (feeds.length > 0) opened.current = universe;
+  }, [active, universe, feeds]);
   useEffect(() => {
     if (!active) return undefined;
-    ask(false);
+    askFund(false);
     // A hidden window asks for nothing; it catches up when it is looked at again.
-    const refresh = () => document.visibilityState === 'visible' && ask(false);
+    const refresh = () => document.visibilityState === 'visible' && askFund(false);
     const timer = window.setInterval(refresh, QUOTES_TTL_MS / 5);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [active, ask]);
+  }, [active, askFund]);
 
   const earlier = isFund(universe) ? marketFeeds.read(earlierFundFeed(universe)).value : null;
   useEffect(() => {
@@ -133,16 +142,10 @@ export function useMapData(view: MapView, filters: MapFilters, { active, summari
 
   const states = feeds.map((feed) => marketFeeds.read(feed));
   const quotes = useMemo(() => states.flatMap((s) => s.value ?? []), [feedsVersion, feeds]);
-  const quotedAt = states[0]?.at ?? null;
-  useEffect(() => {
-    if (store !== null && universe === 'coins' && quotedAt !== null) void keepCoins(store, quotes, quotedAt).catch(() => undefined);
-  }, [store, universe, quotedAt]);
   const markets = useMemo(() => [...(binance.markets ?? NO_MARKETS), ...(hyperliquid.markets ?? NO_MARKETS)], [binance.markets, hyperliquid.markets]);
   const charts = useMemo(() => new ChartFinder(markets, [...summaries].map(([instrument, s]) => ({ instrument, assetClass: s.assetClass }))), [markets, summaries]);
-  const pictures = useMemo(() => picturesOf(feedsVersion), [feedsVersion]);
 
   const data = useMemo((): MapData | null => {
-    const isShare = (instrument: string) => /:/.test(instrument) || summaries.get(instrument)?.assetClass === 'EQUITY';
     if (isFund(universe)) {
       if (fund === null || (quotes.length === 0 && sessions.length < 2)) return null;
       return universe === 'usmarket' ? marketTiles(view, fund, quotes, sessions, filters, charts) : indexTiles(view, fund, quotes, sessions, filters, charts);
@@ -151,14 +154,14 @@ export function useMapData(view: MapView, filters: MapFilters, { active, summari
     if (universe === 'etfs') return quotes.length === 0 ? null : etfTiles(view, quotes, filters, charts);
     if (universe === 'binance' || universe === 'hyperliquid') {
       const list = universe === 'binance' ? binance.markets : hyperliquid.markets;
-      return list === null ? null : withPictures(venueTiles(view, list, filters), pictures, isShare);
+      return list === null ? null : venueTiles(view, list, filters);
     }
     if (universe === 'mine') {
       const index = new Map(markets.map((m) => [`${m.symbol}@${m.venue}`, m]));
-      return withPictures(ownTiles(view, summaries, watched, (i) => index.get(i) ?? null), pictures, isShare);
+      return ownTiles(view, summaries, watched, (i) => index.get(i) ?? null);
     }
     return stored === null ? null : storedTiles(view, storedRows, (symbol) => (summaries.has(symbol) ? symbol : (charts.share(symbol) ?? charts.coin(symbol))));
-  }, [universe, view, filters, fund, quotes, sessions, charts, binance.markets, hyperliquid.markets, markets, pictures, summaries, watched, stored, storedRows]);
+  }, [universe, view, filters, fund, quotes, sessions, charts, binance.markets, hyperliquid.markets, markets, summaries, watched, stored, storedRows]);
 
   const lists = universe === 'binance' ? [binance] : universe === 'hyperliquid' ? [hyperliquid] : universe === 'mine' ? [binance, hyperliquid] : [];
   const times = [...states.map((s) => s.at), ...lists.map((l) => l.fetchedMs), ...(storedRows[0] === undefined || !universe.startsWith('stored:') ? [] : [storedRows[0].as_of])].filter((t): t is number => t !== null);
@@ -172,25 +175,12 @@ export function useMapData(view: MapView, filters: MapFilters, { active, summari
     waitingUntil: marketFeeds.waitingUntil,
     error: errors[0] ?? null,
     wantsFile: isFund(universe) && fund === null && fundState !== null && fundState.error !== null,
-    source: isFund(universe) ? 'CoinGecko and iShares' : (SOURCES[universe] ?? 'Snapshot in the lake'),
+    source: isFund(universe) ? 'iShares' : (SOURCES[universe] ?? 'Snapshot in the lake'),
+    coingecko: isFund(universe) || universe === 'coins' || universe === 'etfs',
     refresh: () => {
-      ask(true);
+      askFund(true);
+      for (const feed of feeds) void marketFeeds.ensure(feed, true);
       for (const list of lists) list.refresh();
     },
   };
-}
-
-/** Logos seen in any answer so far, for the markets whose own source gives none. */
-function picturesOf(_version: number): { coins: (ticker: string) => Picture | null; shares: (ticker: string) => Picture | null } {
-  const coins = new Map<string, Picture>();
-  for (let page = 1; page <= COIN_PAGES; page += 1) {
-    for (const q of marketFeeds.read(coinsFeed(page)).value ?? []) if (q.image !== null && !coins.has(tickerOf(q.symbol))) coins.set(tickerOf(q.symbol), { url: q.image, framed: false });
-  }
-  const shares = companies();
-  return { coins: (ticker) => coins.get(ticker) ?? null, shares: (ticker) => shares.get(ticker)?.image ?? null };
-}
-
-function withPictures(data: MapData, { coins, shares }: ReturnType<typeof picturesOf>, isShare: (instrument: string) => boolean): MapData {
-  const pictureOf = (tile: Tile): Picture | null => (isShare(tile.instrument ?? '') ? shares : coins)(tickerOf(tile.label.replace(/^k(?=[A-Z])/, '').replace(/(?:USDT|USDC|USD)$/, '')));
-  return { ...data, tiles: data.tiles.map((tile) => (tile.image === null ? { ...tile, image: pictureOf(tile) } : tile)) };
 }

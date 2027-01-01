@@ -35,6 +35,9 @@ test('the stock heatmap colors every member of an index, by live prices and by c
   await expect(page.getByTestId('heatmap-page')).toHaveAttribute('data-tiles', String(MEMBERS.length - 1));
   await expect(page.getByTestId('heatmap-breadth')).toHaveText(/11 up\s*10 down\s*average/);
   await page.screenshot({ path: `${SCREENSHOT_DIR}/heatmap-stocks.png` });
+  const credit = page.getByTestId('coingecko-credit');
+  await expect(credit).toHaveText('Powered by CoinGecko API');
+  await expect(credit).toHaveAttribute('href', 'https://www.coingecko.com/en/api');
 
   // The pointer shows a card; the top left tile is the heaviest member.
   const box = (await map.boundingBox())!;
@@ -166,6 +169,51 @@ test('crypto and ETF heatmaps, their filters and the picture', async ({ page }) 
   expect(groups).toEqual(['US stocks', 'US stocks', 'Bonds', 'Commodities', 'Crypto', 'Leveraged and inverse', 'International stocks', 'Sector and theme']);
   await pick(page, 'heatmap-group', 'issuer');
   await expect(row(page, 'fund-3')).toHaveAttribute('data-group', 'State Street');
+});
+
+/** What is kept of CoinGecko's answers: their times, and everything else as text. */
+const kept = (page: Page) =>
+  page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('quantterminal-sealed');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const rows = await new Promise<{ at: number; data: ArrayBuffer }[]>((resolve) => {
+      const request = database.transaction('answers').objectStore('answers').getAll();
+      request.onsuccess = () => resolve(request.result);
+    });
+    database.close();
+    return { times: rows.map((r) => r.at), text: rows.map((r) => new TextDecoder('latin1').decode(r.data)).join('') };
+  });
+
+test('figures of CoinGecko are fetched on demand, kept encrypted and deleted after a day', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-22T10:00:00Z') });
+  const feeds = await installFeeds(page);
+  const asked = () => feeds.asked.filter((a) => a.startsWith('coins/markets')).length;
+  await page.goto('/');
+  await openPage(page, 'heatmap');
+  await pick(page, 'heatmap-kind', 'crypto');
+  await expect(page.getByTestId('heatmap-page')).toHaveAttribute('data-tiles', String(COINS.length - 2));
+  await page.clock.runFor(5_000);
+  await expect.poll(asked).toBe(2);
+  await expect.poll(async () => (await kept(page)).times.length).toBeGreaterThanOrEqual(2);
+  expect((await kept(page)).text).not.toMatch(/market|dogecoin|DOGE/i);
+
+  // An open map asks for nothing by itself; the button does.
+  await page.clock.fastForward('20:00:00');
+  await page.clock.runFor(3_000);
+  expect(asked()).toBe(2);
+  await expect(page.getByTestId('heatmap-page')).toHaveAttribute('data-tiles', String(COINS.length - 2));
+
+  // A day after they came they are gone, from the page and from the device.
+  await page.clock.fastForward('04:01:00');
+  await page.clock.runFor(61_000);
+  await expect(page.getByTestId('heatmap-empty')).toContainText('a day old and have been deleted');
+  await expect.poll(async () => (await kept(page)).times).toEqual([]);
+  expect(asked()).toBe(2);
+  await page.getByTestId('heatmap-retry').click();
+  await expect(page.getByTestId('heatmap-page')).toHaveAttribute('data-tiles', String(COINS.length - 2));
 });
 
 test('own symbols, and an index from a holdings file when iShares cannot be asked', async ({ page }) => {

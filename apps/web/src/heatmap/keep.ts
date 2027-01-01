@@ -1,11 +1,14 @@
 /**
- * Keeps the coins' market caps in the lake, where the screener reads them: `coins with market cap
- * above $1B` works offline once the crypto map has been opened.
+ * The coins' market caps for the screener, from the answers of the crypto heatmap. They are handed to
+ * a scan and never written to the lake: CoinGecko's figures stay encrypted and for a day at most.
  */
 
-import type { MarketQuote, MarketStore, SnapshotRow } from '@quantterminal/sdk';
+import type { MarketQuote, SnapshotRow } from '@quantterminal/sdk';
 
-const KEEP_EVERY_MS = 12 * 3_600_000;
+import { coinsFeed, marketFeeds } from './feeds.ts';
+
+/** Pages of 250 the crypto heatmap asks for: the coins worth a tile. */
+export const COIN_PAGES = 2;
 
 /** One row per ticker, the larger of two coins that share one, in the form `parseCoinGeckoMarkets` gives. */
 export function coinSnapshot(quotes: readonly MarketQuote[], at: number): SnapshotRow[] {
@@ -29,9 +32,14 @@ export function coinSnapshot(quotes: readonly MarketQuote[], at: number): Snapsh
   return [...rows.values()];
 }
 
-/** Writes a snapshot unless the lake has one of the last twelve hours; `true` when it wrote. */
-export async function keepCoins(store: Pick<MarketStore, 'universes' | 'upsert'>, quotes: readonly MarketQuote[], at: number): Promise<boolean> {
-  const last = (await store.universes()).find((u) => u.universe === 'crypto');
-  if (last !== undefined && at - last.as_of < KEEP_EVERY_MS) return false;
-  return (await store.upsert('market_snapshot', coinSnapshot(quotes, at))) > 0;
+/** The coins a screen may need, without asking CoinGecko; `undefined` when `plan` reads no market caps. */
+export async function coinsFor(plan: { tables: readonly string[] }): Promise<SnapshotRow[] | undefined> {
+  if (!plan.tables.includes('market_snapshot')) return undefined;
+  const feeds = Array.from({ length: COIN_PAGES }, (_, i) => coinsFeed(i + 1));
+  await Promise.all(feeds.map((feed) => marketFeeds.recall(feed)));
+  const states = feeds.map((feed) => marketFeeds.read(feed));
+  return coinSnapshot(
+    states.flatMap((s) => s.value ?? []),
+    states[0]?.at ?? 0,
+  );
 }

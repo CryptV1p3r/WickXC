@@ -56,8 +56,8 @@ Paths that start with `src/` or `e2e/` are in `apps/web`.
   (`--color-canvas`, `--color-panel`) and lie edge to edge, divided by one hairline (`--color-panel-edge`); the tab strip and
   what floats above (menus, dialogs, cards) are a step lighter. The root font is 15 px.
   Text is 13 px (`text-xs`) or 14 px (`text-sm`) and up; only badges and figures inside small cells go down to 11 px.
-* Design: the interface is neutral and colour belongs to the market: green and red for price direction, coin icons, company
-  logos, and `--color-mark` for what the user or the engine marks on a chart. Tokens are in `src/index.css`; canvases and
+* Design: the interface is neutral and colour belongs to the market: green and red for price direction, coin icons,
+  and `--color-mark` for what the user or the engine marks on a chart. Tokens are in `src/index.css`; canvases and
   Lightweight Charts read the same values from `src/ui/palette.ts` (`palette.test.ts` compares them), so never write a
   hex colour in a component (the heatmap's seven steps are in `src/heatmap/scale.ts`). No outlines around controls inside a
   panel: inputs and buttons are filled (`bg-panel-raised`), a chosen one is `bg-edge-strong`, the one primary action of a view is white (`bg-ink text-canvas`). Labels are sentence case, never all caps.
