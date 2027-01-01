@@ -14,5 +14,5 @@ overrides:
   '@confio/ics23>protobufjs': ^7.6.6
   # 0.34 signs with @noble/curves in the place of elliptic: the same keys, signatures and transactions.
   '@cosmjs/crypto': ^0.34.1
-  'ethers>ws': ^8.23.2
-  'workbox-build>glob': ^14.0.9
+  'ethers>ws': ^8.23.4
+  'workbox-build>glob': ^15.0.21
