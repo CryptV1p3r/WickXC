@@ -7,7 +7,7 @@
 import { computeIndicator, screenerCompile } from '@quantterminal/quant-node';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
-import { DataLake, ensureScreenTables, runScreen, sessionTimes, type NormalizedBar } from '../src/index.ts';
+import { DataLake, ensureScreenTables, parseCoinGeckoMarkets, runScreen, sessionTimes, type NormalizedBar } from '../src/index.ts';
 import { openNodeLake } from '../src/lake/node.ts';
 
 const DAY = 86_400_000;
@@ -124,4 +124,17 @@ it('resolves the pre-market session in New York time for small-cap gappers', asy
   expect(run.rows[0]?.premarket_change_pct as number).toBeCloseTo(5, 9);
   expect(run.rows[0]?.premarket_volume).toBe(600_000);
   expect(run.rows[0]?.market_cap as number).toBeCloseTo(1e9, 0);
+});
+
+it('takes the market caps of coins with the call', async () => {
+  const at = Date.UTC(2026, 11, 8);
+  await lake.ingest('NormalizedBar', [bar('BTCUSDT', 'capvenue', 'CRYPTO', '1d', at, 10, 1), bar('DUSTUSDT', 'capvenue', 'CRYPTO', '1d', at, 10, 1)]);
+  const plan = screenerCompile('coins with market cap above $1B');
+  const coins = parseCoinGeckoMarkets([
+    { symbol: 'btc', name: 'Bitcoin', market_cap: 2e12, last_updated: '2026-12-08T10:00:00.000Z' },
+    { symbol: 'dust', name: 'Dust', market_cap: 5e6, last_updated: '2026-12-08T10:00:00.000Z' },
+  ]);
+  expect((await runScreen(lake.engine, plan)).rows).toEqual([]);
+  const { rows } = await runScreen(lake.engine, plan, { coins });
+  expect(rows.map((r) => [r.symbol, r.market_cap])).toEqual([['BTCUSDT', 2e12]]);
 });

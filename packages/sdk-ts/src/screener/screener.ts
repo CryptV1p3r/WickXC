@@ -9,7 +9,7 @@
  * in the session's time zone and bound as epoch milliseconds. No user text ever becomes SQL.
  */
 
-import { MARKET_DATA_DDL } from '../market/market.ts';
+import { MARKET_DATA_DDL, type SnapshotRow } from '../market/market.ts';
 import type { LakeEngine, SqlRow } from '../lake/engine.ts';
 import type { SqlValue } from '../lake/sql.ts';
 import { localToUtcMs, parseClock } from '../sessions/sessions.ts';
@@ -136,12 +136,29 @@ function plainRow(row: SqlRow): SqlRow {
   return out;
 }
 
-/** Runs a compiled plan. */
-export async function runScreen(engine: LakeEngine, plan: RunnablePlan, options: { nowMs?: number } = {}): Promise<ScreenRun> {
+const SNAPSHOT_SCAN = 'FROM market_snapshot';
+
+/** `sql` reading the coins bound at `$index` as JSON in place of the lake's `market_snapshot`. */
+function withCoins(sql: string, index: number): string {
+  if (!sql.includes(SNAPSHOT_SCAN)) throw new Error('the plan reads no market snapshot');
+  const rows = `SELECT unnest(from_json(CAST($${index} AS VARCHAR), '[{"symbol":"VARCHAR","weight":"DOUBLE","as_of":"BIGINT","source":"VARCHAR"}]')) AS coin`;
+  return sql.replaceAll(SNAPSHOT_SCAN, `FROM (SELECT coin.symbol AS symbol, coin.weight AS weight, coin.as_of AS as_of, coin.source AS source FROM (${rows}))`);
+}
+
+/**
+ * Runs a compiled plan. `coins` are the market caps of coins (`parseCoinGeckoMarkets`), which no lake
+ * keeps: without them a screen by market cap matches no coin.
+ */
+export async function runScreen(engine: LakeEngine, plan: RunnablePlan, options: { nowMs?: number; coins?: readonly SnapshotRow[] | undefined } = {}): Promise<ScreenRun> {
   await ensureScreenTables(engine, plan.tables);
   const params = await resolveScreenParams(engine, plan, options.nowMs);
+  let { sql } = plan;
+  if (options.coins !== undefined && plan.tables.includes('market_snapshot')) {
+    params.push(JSON.stringify(options.coins.map(({ symbol, weight, as_of, source }) => ({ symbol, weight, as_of, source }))));
+    sql = withCoins(sql, params.length);
+  }
   const began = performance.now();
-  const rows = await engine.query(plan.sql, params);
+  const rows = await engine.query(sql, params);
   const elapsedMs = performance.now() - began;
   return { rows: rows.map(plainRow), params, elapsedMs };
 }

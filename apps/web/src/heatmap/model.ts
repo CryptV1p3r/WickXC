@@ -106,7 +106,7 @@ export const UNIVERSES: readonly Universe[] = [
   { id: 'mine', kind: 'mine', label: 'Saved and watched', sizes: ['volume', 'equal'], colors: ['24h'], groups: ['class', 'none'] },
 ];
 
-const STORED_LABELS: Record<string, string> = { sp500: 'S&P 500 file', crypto: 'Crypto file' };
+const STORED_LABELS: Record<string, string> = { sp500: 'S&P 500 file' };
 
 /** The definition of `id`; a stored snapshot is described on the spot. */
 export function universeOf(id: UniverseId): Universe {

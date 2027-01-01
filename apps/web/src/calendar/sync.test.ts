@@ -23,7 +23,7 @@ function page(start: number, { published = CPI + 40_000, down = false, body = nu
   const feeds = new MarketFeeds({ fetch: async (url) => {
       if (url.includes('/bea.json')) await slow;
       return new Response(body ?? JSON.stringify(answer(url)));
-    }, now: () => world.now, sleep: async () => undefined, cache: store });
+    }, now: () => world.now, sleep: async () => undefined, cache: store, sealed: { ...store, sweep: async () => undefined } });
   const lake = {
     macroEvents: async ({ from = 0 }: { from?: number } = {}) => [...world.stored.values()].filter((e) => e.ts >= from),
     upsert: async (_table: string, rows: readonly object[]) => {

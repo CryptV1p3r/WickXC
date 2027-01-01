@@ -2,17 +2,14 @@
 
 import { QUOTES_PER_PAGE, type BarSeriesSummary, type FundHoldings, type MarketQuote, type MarketStore, type SnapshotRow } from '@quantterminal/sdk';
 import type { LiveMarketInfo } from '@quantterminal/sdk/live';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useMarketList } from '../live/useMarketList.ts';
 import { ClosesStore } from './closes.ts';
 import { companies, ETF_PAGES, MEMBER_PAGES, STOCK_PAGES } from './companies.ts';
 import { coinsFeed, deviceCache, earlierFundFeed, etfsFeed, fundFeed, marketFeeds, membersFeed, QUOTES_TTL_MS, stocksFeed, type Feed, type FundId } from './feeds.ts';
-import { keepCoins } from './keep.ts';
+import { COIN_PAGES } from './keep.ts';
 import { ChartFinder, coinTiles, etfTiles, indexTiles, marketTiles, ownTiles, storedTiles, tickerOf, venueTiles, type MapData, type MapFilters, type MapView, type Picture, type Tile } from './model.ts';
-
-/** Pages of 250: the coins worth a tile. */
-const COIN_PAGES = 2;
 
 const FUNDS: ReadonlySet<string> = new Set<FundId>(['sp500', 'sp100', 'nasdaq100', 'usmarket']);
 const isFund = (universe: string): universe is FundId => FUNDS.has(universe);
@@ -42,7 +39,10 @@ export interface MapState {
   error: string | null;
   /** The members of the index are missing, which a holdings file from iShares would bring. */
   wantsFile: boolean;
+  /** The sources besides CoinGecko; empty when it is the only one. */
   source: string;
+  /** CoinGecko's figures are on the map, so its credit belongs beside it. */
+  coingecko: boolean;
   refresh: () => void;
 }
 
@@ -68,7 +68,7 @@ function feedsOf(universe: string, fund: FundHoldings | null): Feed<MarketQuote[
   return pages(Math.min(MEMBER_PAGES, Math.ceil(members.length / QUOTES_PER_PAGE)), (page) => membersFeed(`${universe}:${page}`, members.slice((page - 1) * QUOTES_PER_PAGE, page * QUOTES_PER_PAGE)));
 }
 
-const SOURCES: Record<string, string> = { coins: 'CoinGecko', etfs: 'CoinGecko', binance: 'Binance', hyperliquid: 'Hyperliquid', mine: 'Your saved bars and the exchanges' };
+const SOURCES: Record<string, string> = { coins: '', etfs: '', binance: 'Binance', hyperliquid: 'Hyperliquid', mine: 'Your saved bars and the exchanges' };
 const NO_ROWS: readonly SnapshotRow[] = [];
 const NO_MARKETS: readonly LiveMarketInfo[] = [];
 
@@ -102,28 +102,37 @@ export function useMapData(view: MapView, filters: MapFilters, { active, summari
   const binance = useMarketList('binance', active);
   const hyperliquid = useMarketList('hyperliquid', active);
 
-  const ask = useCallback(
+  const askFund = useCallback(
     (force: boolean) => {
-      if (isFund(universe)) {
-        void marketFeeds.ensure(fundFeed(universe), force);
-        void marketFeeds.ensure(earlierFundFeed(universe));
-      }
-      for (const feed of feeds) void marketFeeds.ensure(feed, force);
+      if (!isFund(universe)) return;
+      void marketFeeds.ensure(fundFeed(universe), force);
+      void marketFeeds.ensure(earlierFundFeed(universe));
     },
-    [universe, feeds],
+    [universe],
   );
+  // CoinGecko is asked when a map is opened and by the refresh button, never on a timer: its terms.
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!active) {
+      opened.current = null;
+      return;
+    }
+    const again = opened.current === universe;
+    for (const feed of feeds) if (!again || marketFeeds.read(feed).at === null) void marketFeeds.ensure(feed);
+    if (feeds.length > 0) opened.current = universe;
+  }, [active, universe, feeds]);
   useEffect(() => {
     if (!active) return undefined;
-    ask(false);
+    askFund(false);
     // A hidden window asks for nothing; it catches up when it is looked at again.
-    const refresh = () => document.visibilityState === 'visible' && ask(false);
+    const refresh = () => document.visibilityState === 'visible' && askFund(false);
     const timer = window.setInterval(refresh, QUOTES_TTL_MS / 5);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [active, ask]);
+  }, [active, askFund]);
 
   const earlier = isFund(universe) ? marketFeeds.read(earlierFundFeed(universe)).value : null;
   useEffect(() => {
@@ -133,10 +142,6 @@ export function useMapData(view: MapView, filters: MapFilters, { active, summari
 
   const states = feeds.map((feed) => marketFeeds.read(feed));
   const quotes = useMemo(() => states.flatMap((s) => s.value ?? []), [feedsVersion, feeds]);
-  const quotedAt = states[0]?.at ?? null;
-  useEffect(() => {
-    if (store !== null && universe === 'coins' && quotedAt !== null) void keepCoins(store, quotes, quotedAt).catch(() => undefined);
-  }, [store, universe, quotedAt]);
   const markets = useMemo(() => [...(binance.markets ?? NO_MARKETS), ...(hyperliquid.markets ?? NO_MARKETS)], [binance.markets, hyperliquid.markets]);
   const charts = useMemo(() => new ChartFinder(markets, [...summaries].map(([instrument, s]) => ({ instrument, assetClass: s.assetClass }))), [markets, summaries]);
   const pictures = useMemo(() => picturesOf(feedsVersion), [feedsVersion]);
@@ -172,9 +177,11 @@ export function useMapData(view: MapView, filters: MapFilters, { active, summari
     waitingUntil: marketFeeds.waitingUntil,
     error: errors[0] ?? null,
     wantsFile: isFund(universe) && fund === null && fundState !== null && fundState.error !== null,
-    source: isFund(universe) ? 'CoinGecko and iShares' : (SOURCES[universe] ?? 'Snapshot in the lake'),
+    source: isFund(universe) ? 'iShares' : (SOURCES[universe] ?? 'Snapshot in the lake'),
+    coingecko: isFund(universe) || universe === 'coins' || universe === 'etfs',
     refresh: () => {
-      ask(true);
+      askFund(true);
+      for (const feed of feeds) void marketFeeds.ensure(feed, true);
       for (const list of lists) list.refresh();
     },
   };

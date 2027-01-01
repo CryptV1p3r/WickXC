@@ -184,7 +184,11 @@ export function DataPanel(props: DataPanelProps) {
             <a className="text-accent hover:underline" href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
               TradingView Lightweight Charts™
             </a>
-            , Copyright © 2025 TradingView, Inc.{' '}
+            , Copyright © 2025 TradingView, Inc. Heatmaps{' '}
+            <a className="text-accent hover:underline" href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
+              powered by CoinGecko API
+            </a>
+            .{' '}
             <a className="text-accent hover:underline" href="/licenses/icons.txt" target="_blank" rel="noreferrer">
               Coin icons and flags
             </a>{' '}

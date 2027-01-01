@@ -50,7 +50,8 @@ export function readSettings(raw: string | null): HeatmapSettings {
     }
   }
   return {
-    universe: isUniverse(stored.universe) ? stored.universe : FIRST_SETTINGS.universe,
+    // The crypto snapshot of earlier versions is gone from the lake: its map is the live one.
+    universe: stored.universe === 'stored:crypto' ? 'coins' : isUniverse(stored.universe) ? stored.universe : FIRST_SETTINGS.universe,
     views,
     filters: {
       unpriced: flag(stored.filters, 'unpriced', FIRST_SETTINGS.filters.unpriced),

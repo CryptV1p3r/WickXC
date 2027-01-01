@@ -258,10 +258,15 @@ export interface UniverseSummary {
 export class MarketStore {
   private constructor(readonly engine: LakeEngine) {}
 
-  /** Creates the tables if needed. */
+  /** Creates the tables if needed, and deletes figures of CoinGecko that earlier versions stored. */
   static async open(engine: LakeEngine): Promise<MarketStore> {
     for (const statement of MARKET_DATA_DDL.split(';')) {
       if (statement.trim() !== '') await engine.query(statement);
+    }
+    if ((await engine.query("SELECT 1 FROM market_snapshot WHERE source = 'coingecko' LIMIT 1")).length > 0) {
+      await engine.query("DELETE FROM market_snapshot WHERE source = 'coingecko'");
+      // Takes them out of the file too; while another write runs, that one's checkpoint does.
+      await engine.query('CHECKPOINT').catch(() => undefined);
     }
     return new MarketStore(engine);
   }
@@ -282,7 +287,7 @@ export class MarketStore {
     }
   }
 
-  /** Writes rows built in code (for example a fresh CoinGecko snapshot). */
+  /** Writes rows built in code. */
   async upsert<T extends MarketTable>(table: T, rows: readonly MarketRows[T][]): Promise<number> {
     if (rows.length === 0) return 0;
     const path = this.engine.scratchPath(`market-${scratchCounter++}.json`);
@@ -308,6 +313,9 @@ export class MarketStore {
     const select = `SELECT ${projection(table, available, origin)} FROM ${scan}`;
     const keys = MARKET_KEYS[table].join(', ');
     try {
+      if (table === 'market_snapshot' && (await this.engine.query(`SELECT 1 FROM (${select}) WHERE source = 'coingecko' LIMIT 1`)).length > 0) {
+        throw new MarketDataError(origin, "CoinGecko's figures may not be stored for longer than a day, so a lake does not take them");
+      }
       const duplicate = await this.engine.query(`SELECT ${keys} FROM (${select}) GROUP BY ${keys} HAVING count(*) > 1 LIMIT 1`);
       if (duplicate[0] !== undefined) {
         throw new MarketDataError(origin, `duplicate key ${JSON.stringify(duplicate[0], (_k, v: unknown) => (typeof v === 'bigint' ? Number(v) : v))}`);

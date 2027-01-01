@@ -3,12 +3,15 @@
  * stocks and ETFs, and the index funds' holdings files for members, sectors and sizes (iShares,
  * through this app's own server because iShares answers no other page).
  *
- * CoinGecko lets one address ask a few times a minute, so its requests go one after another, wait
- * when it says so, and every answer is kept on this device: a map opens at once with the last
- * figures, also offline, and refreshes behind them.
+ * CoinGecko lets one address ask a few times a minute, so its requests go one after another and wait
+ * when it says so. The code here keeps to its conditions:
+ * nothing asks it on a timer, only what someone opens or refreshes; its answers stay on this device
+ * encrypted (`sealed.ts`) and are deleted after a day; and its credit stands beside its figures.
  */
 
 import { assetQuotesUrl, coinQuotesUrl, parseAssetQuotes, parseCoinQuotes, parseISharesFund, type FundHoldings, type MarketQuote } from '@quantterminal/sdk';
+
+import { sealedCache, type ExpiringCache } from './sealed.ts';
 
 /** Index funds whose holdings files the app's server hands out (`feedsPlugin.ts` holds the addresses). */
 export type FundId = 'sp500' | 'sp100' | 'nasdaq100' | 'usmarket';
@@ -29,6 +32,8 @@ const SOURCE_NAMES: Record<Feed<unknown>['source'], string> = { coingecko: 'Coin
 
 const MINUTE = 60_000;
 export const QUOTES_TTL_MS = 5 * MINUTE;
+/** CoinGecko's figures are deleted at this age, on screen and on this device. */
+export const COINGECKO_KEEP_MS = 24 * 60 * MINUTE;
 const FUND_TTL_MS = 6 * 60 * MINUTE;
 
 export const fundFeed = (id: FundId): Feed<FundHoldings> => ({ key: `fund:${id}`, ttlMs: FUND_TTL_MS, source: 'ishares', url: `/feeds/ishares/${id}.csv`, parse: parseFund });
@@ -73,7 +78,7 @@ export interface FeedState<T> {
 
 const NOTHING: FeedState<never> = { value: null, at: null, loading: false, error: null };
 
-interface Stored {
+export interface Stored {
   at: number;
   value: unknown;
 }
@@ -90,11 +95,14 @@ export interface FeedDeps {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   cache: FeedCache;
+  /** Where CoinGecko's answers are kept. */
+  sealed: ExpiringCache;
 }
 
-/** Between two CoinGecko requests, and after it refused one (longer each time). */
+/** Between two CoinGecko requests, after it refused one (longer each time), and after it refused them all. */
 const SPACING_MS = 1_500;
-const REFUSED_WAIT_MS = [20_000, 40_000, 65_000];
+const REFUSED_WAIT_MS = [60_000, 120_000];
+const REST_MS = 5 * MINUTE;
 const TIMEOUT_MS = 25_000;
 
 class Refused extends Error {}
@@ -107,6 +115,10 @@ export class MarketFeeds {
   /** The last CoinGecko request in line: the next one starts after it. */
   private queue: Promise<void> = Promise.resolve();
   private lastAsked = Number.NEGATIVE_INFINITY;
+  /** CoinGecko is left alone until then, epoch ms. */
+  private restUntil = Number.NEGATIVE_INFINITY;
+  /** Keys of CoinGecko's answers seen so far. */
+  private readonly expiring = new Set<string>();
   /** When CoinGecko will be asked again after refusing, epoch ms. */
   waitingUntil: number | null = null;
   /** Changes with every state change, for `useSyncExternalStore`. */
@@ -150,14 +162,27 @@ export class MarketFeeds {
   recall(feed: Feed<unknown>): Promise<void> {
     const known = this.restored.get(feed.key);
     if (known !== undefined) return known;
-    const run = this.deps.cache
+    const limited = feed.source === 'coingecko';
+    if (limited) this.expiring.add(feed.key);
+    const run = (limited ? this.deps.sealed : this.deps.cache)
       .get(feed.key)
       .then((stored) => {
-        if (stored !== null && this.read(feed).at === null) this.set(feed.key, { value: stored.value, at: stored.at });
+        if (stored !== null && (!limited || this.mayKeep(stored.at)) && this.read(feed).at === null) this.set(feed.key, { value: stored.value, at: stored.at });
       })
       .catch(() => undefined);
     this.restored.set(feed.key, run);
     return run;
+  }
+
+  private mayKeep = (at: number): boolean => at <= this.deps.now() && this.deps.now() - at < COINGECKO_KEEP_MS;
+
+  /** Deletes what CoinGecko said a day ago or longer, from the page and from this device. */
+  async expire(): Promise<void> {
+    for (const key of this.expiring) {
+      const at = this.states.get(key)?.at ?? null;
+      if (at !== null && !this.mayKeep(at)) this.set(key, { value: null, at: null, error: 'CoinGecko: the last figures were a day old and have been deleted' });
+    }
+    await this.deps.sealed.sweep(this.mayKeep).catch(() => undefined);
   }
 
   /** Takes the answer kept under `key` off this device. */
@@ -179,7 +204,7 @@ export class MarketFeeds {
       const value = feed.parse(body);
       const fetchedAt = this.deps.now();
       this.set(feed.key, { value, at: fetchedAt, loading: false, error: null });
-      await this.deps.cache.set(feed.key, { at: fetchedAt, value }).catch(() => undefined);
+      await (feed.source === 'coingecko' ? this.deps.sealed : this.deps.cache).set(feed.key, { at: fetchedAt, value }).catch(() => undefined);
     } catch (error) {
       this.set(feed.key, { loading: false, error: `${SOURCE_NAMES[feed.source]}: ${error instanceof Error ? error.message : String(error)}` });
     }
@@ -188,6 +213,8 @@ export class MarketFeeds {
   /** Asks CoinGecko after the requests already in line, again after a wait when it refuses. */
   private inTurn(url: string): Promise<string> {
     const turn = this.queue.then(async () => {
+      const rest = this.restUntil - this.deps.now();
+      if (rest > 0) throw new Error(`too many requests, try again in ${Math.ceil(rest / MINUTE)} min`);
       for (let attempt = 0; ; attempt += 1) {
         const pause = this.lastAsked + SPACING_MS - this.deps.now();
         if (pause > 0) await this.deps.sleep(pause);
@@ -196,7 +223,11 @@ export class MarketFeeds {
           return await this.get(url);
         } catch (error) {
           const wait = REFUSED_WAIT_MS[attempt];
-          if (!(error instanceof Refused) || wait === undefined) throw error;
+          if (!(error instanceof Refused)) throw error;
+          if (wait === undefined) {
+            this.restUntil = this.deps.now() + REST_MS;
+            throw error;
+          }
           this.waitingUntil = this.deps.now() + wait;
           this.changed();
           await this.deps.sleep(wait);
@@ -219,7 +250,7 @@ export class MarketFeeds {
     } catch (error) {
       throw new Error(error instanceof DOMException && error.name === 'TimeoutError' ? 'no answer in time' : 'could not be reached');
     }
-    if (response.status === 429) throw new Refused('too many requests, try again in a minute');
+    if (response.status === 429) throw new Refused('too many requests, try again in a few minutes');
     if (!response.ok) throw new Error(`answered with an error (${response.status})`);
     return response.text();
   }
@@ -260,10 +291,39 @@ export function deviceCache(): FeedCache {
   };
 }
 
+/** Deletes the answers of CoinGecko that earlier versions kept here as they came. */
+async function dropUnsealed(): Promise<void> {
+  const request = indexedDB.open(DB_NAME, 1);
+  request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+  const database = await settled(request);
+  try {
+    const store = database.transaction(STORE, 'readwrite').objectStore(STORE);
+    const old = (await settled(store.getAllKeys())).filter((key) => /^(?:coins|etfs|stocks|members):/.test(String(key)));
+    await Promise.all(old.map((key) => settled(store.delete(key))));
+  } finally {
+    database.close();
+  }
+}
+
 /** The feeds of this page. */
 export const marketFeeds = new MarketFeeds({
   fetch: (url, init) => fetch(url, init),
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   cache: deviceCache(),
+  sealed: sealedCache(),
 });
+
+/** Keeps to CoinGecko's storage rules for as long as the page is open. Returns what ends it. */
+export function watchExpiry(): () => void {
+  const sweep = () => void marketFeeds.expire();
+  sweep();
+  void dropUnsealed().catch(() => undefined);
+  const timer = window.setInterval(sweep, MINUTE);
+  // Timers stand still while a computer sleeps.
+  document.addEventListener('visibilitychange', sweep);
+  return () => {
+    window.clearInterval(timer);
+    document.removeEventListener('visibilitychange', sweep);
+  };
+}

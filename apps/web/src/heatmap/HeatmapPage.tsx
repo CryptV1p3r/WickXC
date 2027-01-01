@@ -10,6 +10,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, 
 import { SwitchRow } from '../ui/style.tsx';
 import { MarketImport } from '../market/MarketImport.tsx';
 import { squarify } from './treemap.ts';
+import { COINGECKO_CREDIT, CoinGeckoCredit } from './CoinGeckoCredit.tsx';
 import { HeatmapMap, type MapHandle } from './HeatmapMap.tsx';
 import { HeatmapTable } from './HeatmapTable.tsx';
 import { breadth, COLOR_LABELS, fitView, GROUP_LABELS, KIND_LABELS, SIZE_LABELS, stepsOf, tickerOf, UNIVERSES, universeOf, type MapKind, type MapView, type Tile, type UniverseId } from './model.ts';
@@ -104,14 +105,14 @@ export function HeatmapPage({ active, store, summaries, watched, version, onWrit
     onOpen(tile.instrument);
   };
   const title = KIND_LABELS[universe.kind];
-  const sources = `${map.source}${map.at === null ? '' : `, ${time.format(map.at)}`}`;
+  const sources = [map.source, map.at === null ? '' : time.format(map.at)].filter((x) => x !== '').join(', ');
 
   const snapshot = async (to: 'file' | 'clipboard') => {
     const ratio = Math.max(2, window.devicePixelRatio);
     const picture = handle.current?.picture(ratio) ?? null;
     if (picture === null) return;
     const details = [universe.label, inside ? drill : null, COLOR_LABELS[view.color].replace(', %', ''), sizeLabel(view, view.size)].filter((x) => x !== null).join(', ');
-    const blob = composeHeatmap(picture, ratio, title, details, sources, steps);
+    const blob = composeHeatmap(picture, ratio, title, details, map.coingecko ? `${COINGECKO_CREDIT}, ${sources}` : sources, steps);
     try {
       if (to === 'clipboard') {
         // The promise goes in as it is: Safari only allows the clipboard within the click.
@@ -517,8 +518,9 @@ function Status({ map, kind, sources, filtered }: { map: MapState; kind: MapKind
           {map.error}
         </span>
       )}
+      {map.coingecko && <CoinGeckoCredit />}
       <span data-testid="heatmap-source" className="truncate">
-        {seconds !== null ? `CoinGecko is busy, asking again in ${seconds} s` : map.loading ? 'Updating…' : sources}
+        {seconds !== null ? `Busy, asking again in ${seconds} s` : map.loading ? 'Updating…' : sources}
       </span>
       {notes.length > 0 && (
         <Popover>

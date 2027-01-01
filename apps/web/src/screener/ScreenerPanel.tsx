@@ -3,6 +3,8 @@ import { runScreen, type DataLake, type SqlRow } from '@quantterminal/sdk';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { PairMark } from '../coins/PairMark.tsx';
+import { CoinGeckoCredit } from '../heatmap/CoinGeckoCredit.tsx';
+import { coinsFor } from '../heatmap/keep.ts';
 import { venueLabel } from '../live/markets.ts';
 import { useOms } from '../oms/session.tsx';
 import { ConnectOms, useOmsReady } from '../ui/ConnectOms.tsx';
@@ -40,7 +42,7 @@ const EXAMPLES = [
 const TIMEFRAMES = ['', '1d', '4h', '1h', '15m', '5m', '1m'];
 
 type Compiled = { plan: ScreenerPlan } | { error: string; span: [number, number] | null };
-type Run = { rows: SqlRow[]; elapsedMs: number; totalMs: number; plan: ScreenerPlan; ranAt: number };
+type Run = { rows: SqlRow[]; elapsedMs: number; totalMs: number; plan: ScreenerPlan; ranAt: number; /** Coins with a known market cap; `null` when the scan needs none. */ coins: number | null };
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const clock = (ms: number) => new Date(ms).toISOString().slice(11, 19);
@@ -94,8 +96,9 @@ export function ScreenerPanel({ lake, coreReady, alerts, instruments, onSelect }
     const began = performance.now();
     try {
       const fresh = screenerCompile(query, options);
-      const result = await runScreen(lake.engine, fresh);
-      setRun({ rows: result.rows, elapsedMs: result.elapsedMs, totalMs: performance.now() - began, plan: fresh, ranAt: Date.now() });
+      const coins = await coinsFor(fresh);
+      const result = await runScreen(lake.engine, fresh, { coins });
+      setRun({ rows: result.rows, elapsedMs: result.elapsedMs, totalMs: performance.now() - began, plan: fresh, ranAt: Date.now(), coins: coins?.length ?? null });
     } catch (error) {
       setRunError(message(error));
     } finally {
@@ -234,6 +237,8 @@ export function ScreenerPanel({ lake, coreReady, alerts, instruments, onSelect }
               {run.rows.length} matches · scan {run.elapsedMs.toFixed(1)} ms (with session anchors {run.totalMs.toFixed(1)} ms) · {clock(run.ranAt)} UTC
             </span>
           )}
+          {run !== null && run.coins === 0 && <span data-testid="screener-no-caps">Coins have no market cap yet. Open the crypto heatmap, which loads them for a day.</span>}
+          {run !== null && run.coins !== null && run.coins > 0 && <CoinGeckoCredit />}
           {runError !== null && (
             <span data-testid="screener-run-error" className="text-down">
               {runError}

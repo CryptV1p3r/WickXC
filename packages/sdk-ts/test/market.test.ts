@@ -163,6 +163,18 @@ describe('snapshots', () => {
   });
 });
 
+describe('figures of CoinGecko', () => {
+  it('takes none into the lake and deletes those of earlier versions', async () => {
+    const coin = parseCoinGeckoMarkets([{ symbol: 'btc', name: 'Bitcoin', market_cap: 1e12, last_updated: '2026-12-08T10:00:00.000Z' }]);
+    await expect(store.upsert('market_snapshot', coin)).rejects.toThrow(/may not be stored/);
+    await store.engine.query("INSERT INTO market_snapshot (universe, symbol, name, sector, weight, as_of, source) VALUES ('crypto', 'OLD', 'Old', 'Crypto', 1, TIMESTAMP '2026-12-01', 'coingecko')");
+    const held = async () => (await store.engine.query("SELECT symbol FROM market_snapshot WHERE source = 'coingecko'")).length;
+    expect(await held()).toBe(1);
+    await MarketStore.open(store.engine);
+    expect(await held()).toBe(0);
+  });
+});
+
 describe('public source parsers', () => {
   it('reads iShares holdings like the Python SDK', () => {
     const text = readFileSync(join(ROOT, 'packages', 'sdk-python', 'tests', 'market_payloads', 'IVV_holdings_sample.csv'), 'utf8');

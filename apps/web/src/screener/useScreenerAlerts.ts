@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as Y from 'yjs';
 
 import { MapSync } from '../collab/drawingSync.ts';
+import { coinsFor } from '../heatmap/keep.ts';
 
 import {
   ALERTS_KEY,
@@ -109,7 +110,7 @@ export function useScreenerAlerts(
     async (alert: LocalAlert, lake: LakeEngine): Promise<ScanOutcome> => {
       try {
         const plan = screenerCompile(alert.query, alert.options);
-        const run = await runScreen(lake, plan);
+        const run = await runScreen(lake, plan, { coins: await coinsFor(plan) });
         return { rows: run.rows, elapsedMs: run.elapsedMs };
       } catch (error) {
         return { error: error instanceof Error ? error.message : String(error) };

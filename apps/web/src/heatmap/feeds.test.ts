@@ -1,9 +1,10 @@
-import type { MarketQuote, SnapshotRow } from '@quantterminal/sdk';
+import type { MarketQuote } from '@quantterminal/sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { companies } from './companies.ts';
-import { coinsFeed, earlierFundFeed, fundFeed, MarketFeeds, marketFeeds, QUOTES_TTL_MS, stocksFeed, type Feed, type FeedCache } from './feeds.ts';
-import { coinSnapshot, keepCoins } from './keep.ts';
+import { COINGECKO_KEEP_MS, coinsFeed, earlierFundFeed, fundFeed, MarketFeeds, marketFeeds, QUOTES_TTL_MS, stocksFeed, type Feed, type FeedCache } from './feeds.ts';
+import { coinSnapshot } from './keep.ts';
+import { makeKey, seal, unseal } from './sealed.ts';
 
 const feed = (key: string, source: Feed<string>['source'] = 'coingecko', ttlMs = 60_000): Feed<string> => ({ key, ttlMs, source, url: `https://source/${key}`, parse: (body) => body.toUpperCase() });
 
@@ -11,12 +12,20 @@ const feed = (key: string, source: Feed<string>['source'] = 'coingecko', ttlMs =
 function setup(answer: (url: string, count: number) => Response | Error = () => new Response('ok')) {
   const kept = new Map<string, { at: number; value: unknown }>();
   const cache: FeedCache = { get: async (key) => kept.get(key) ?? null, set: async (key, stored) => void kept.set(key, stored), delete: async (key) => void kept.delete(key) };
+  const sealed = new Map<string, { at: number; value: unknown }>();
+  const sealedCache = {
+    get: async (key: string) => sealed.get(key) ?? null,
+    set: async (key: string, stored: { at: number; value: unknown }) => void sealed.set(key, stored),
+    delete: async (key: string) => void sealed.delete(key),
+    sweep: async (keep: (at: number) => boolean) => sealed.forEach((s, key) => keep(s.at) || sealed.delete(key)),
+  };
   const asked: { url: string; at: number }[] = [];
   let clock = 1_000_000;
   const feeds = new MarketFeeds({
     now: () => clock,
     sleep: async (ms) => void (clock += ms),
     cache,
+    sealed: sealedCache,
     fetch: async (url) => {
       asked.push({ url: url.replace('https://source/', ''), at: clock });
       const given = answer(url, asked.length);
@@ -24,16 +33,17 @@ function setup(answer: (url: string, count: number) => Response | Error = () => 
       return given;
     },
   });
-  return { feeds, kept, asked, advance: (ms: number) => (clock += ms) };
+  return { feeds, kept, sealed, asked, advance: (ms: number) => (clock += ms) };
 }
 
 describe('MarketFeeds', () => {
   it('fetches once, keeps the answer on the device and asks again when it has grown old', async () => {
-    const { feeds, kept, asked, advance } = setup();
+    const { feeds, kept, sealed, asked, advance } = setup();
     const f = feed('coins');
     await Promise.all([feeds.ensure(f), feeds.ensure(f)]);
     expect(feeds.read(f)).toEqual({ value: 'OK', at: 1_000_000, loading: false, error: null });
-    expect(kept.get('coins')).toEqual({ at: 1_000_000, value: 'OK' });
+    expect(sealed.get('coins')).toEqual({ at: 1_000_000, value: 'OK' });
+    expect(kept.size).toBe(0);
     await feeds.ensure(f);
     expect(asked).toHaveLength(1);
     advance(60_000);
@@ -43,9 +53,9 @@ describe('MarketFeeds', () => {
   });
 
   it('opens with the answer of the last visit and fetches only an old one', async () => {
-    const { feeds, kept, asked } = setup();
-    kept.set('young', { at: 999_000, value: 'KEPT' });
-    kept.set('old', { at: 0, value: 'KEPT' });
+    const { feeds, sealed, asked } = setup();
+    sealed.set('young', { at: 999_000, value: 'KEPT' });
+    sealed.set('old', { at: 0, value: 'KEPT' });
     await feeds.ensure(feed('young'));
     expect(feeds.read(feed('young'))).toMatchObject({ value: 'KEPT', at: 999_000, loading: false });
     const seen: (string | null)[] = [];
@@ -56,8 +66,8 @@ describe('MarketFeeds', () => {
   });
 
   it('recalls an answer without asking the source', async () => {
-    const { feeds, kept, asked } = setup();
-    kept.set('coins', { at: 0, value: 'KEPT' });
+    const { feeds, sealed, asked } = setup();
+    sealed.set('coins', { at: 0, value: 'KEPT' });
     await feeds.recall(feed('coins'));
     await feeds.recall(feed('nothing'));
     expect(feeds.read(feed('coins')).value).toBe('KEPT');
@@ -77,17 +87,46 @@ describe('MarketFeeds', () => {
     const waits: (number | null)[] = [];
     feeds.subscribe(() => waits.push(feeds.waitingUntil));
     await feeds.ensure(feed('coins'));
-    expect(asked.map((a) => a.at - 1_000_000)).toEqual([0, 20_000, 60_000]);
-    expect(waits).toContain(1_020_000);
+    expect(asked.map((a) => a.at - 1_000_000)).toEqual([0, 60_000, 180_000]);
+    expect(waits).toContain(1_060_000);
     expect(feeds.waitingUntil).toBeNull();
     expect(feeds.read(feed('coins')).value).toBe('OK');
   });
 
-  it('gives up after three waits and goes on with the next request', async () => {
-    const { feeds } = setup((url) => (url.endsWith('coins') ? new Response('', { status: 429 }) : new Response('ok')));
+  it('gives up after two waits and then leaves CoinGecko alone for five minutes', async () => {
+    const { feeds, asked, advance } = setup(() => new Response('', { status: 429 }));
     await Promise.all([feeds.ensure(feed('coins')), feeds.ensure(feed('etfs'))]);
-    expect(feeds.read(feed('coins'))).toMatchObject({ value: null, loading: false, error: 'CoinGecko: too many requests, try again in a minute' });
-    expect(feeds.read(feed('etfs')).value).toBe('OK');
+    expect(asked.map((a) => a.url)).toEqual(['coins', 'coins', 'coins']);
+    expect(feeds.read(feed('coins'))).toMatchObject({ value: null, loading: false, error: 'CoinGecko: too many requests, try again in a few minutes' });
+    expect(feeds.read(feed('etfs')).error).toBe('CoinGecko: too many requests, try again in 5 min');
+    advance(5 * 60_000);
+    void feeds.ensure(feed('etfs'), true);
+    await vi.waitFor(() => expect(asked.at(-1)?.url).toBe('etfs'));
+  });
+
+  it('deletes what CoinGecko said a day ago, and nothing of other sources', async () => {
+    const { feeds, kept, sealed, advance } = setup();
+    const [coins, fund] = [feed('coins'), feed('fund', 'ishares')];
+    await Promise.all([feeds.ensure(coins), feeds.ensure(fund)]);
+    advance(COINGECKO_KEEP_MS - 1_500);
+    await feeds.ensure(feed('later'));
+    advance(1_500);
+    await feeds.expire();
+    expect(feeds.read(coins)).toEqual({ value: null, at: null, loading: false, error: 'CoinGecko: the last figures were a day old and have been deleted' });
+    expect([...sealed.keys()]).toEqual(['later']);
+    expect(feeds.read(fund).value).toBe('OK');
+    expect(kept.has('fund')).toBe(true);
+    // It can be fetched again.
+    await feeds.ensure(coins);
+    expect(feeds.read(coins)).toMatchObject({ value: 'OK', error: null });
+  });
+
+  it('shows no answer that is older than a day when the app opens', async () => {
+    const { feeds, sealed, advance } = setup();
+    sealed.set('coins', { at: 1_000_000, value: 'KEPT' });
+    advance(COINGECKO_KEEP_MS);
+    await feeds.recall(feed('coins'));
+    expect(feeds.read(feed('coins')).value).toBeNull();
   });
 
   it('keeps the last answer when a refresh fails', async () => {
@@ -108,26 +147,27 @@ describe('MarketFeeds', () => {
   });
 });
 
-describe('keepCoins', () => {
-  const coin = (symbol: string, marketCap: number | null, name = symbol) => ({ id: name, symbol, name, price: 2, change: { '24h': 0.01 }, marketCap, volume: 5 }) as unknown as MarketQuote;
-  const quotes = [coin('BTC', 900), coin('ABC', 5, 'Small'), coin('ABC', 9, 'Large'), coin('NONE', null)];
+describe('sealed answers', () => {
+  it('come back only with their key, under their name and time', async () => {
+    const key = await makeKey();
+    const sealed = await seal(key, 'coins:1', { at: 7, value: [{ symbol: 'BTC' }] });
+    expect(new TextDecoder('latin1').decode(sealed.data)).not.toContain('BTC');
+    expect(await unseal(key, 'coins:1', sealed)).toEqual({ at: 7, value: [{ symbol: 'BTC' }] });
+    await expect(unseal(key, 'coins:2', sealed)).rejects.toThrow();
+    await expect(unseal(key, 'coins:1', { ...sealed, at: 8 })).rejects.toThrow();
+    await expect(unseal(await makeKey(), 'coins:1', sealed)).rejects.toThrow();
+    await expect(crypto.subtle.exportKey('raw', key)).rejects.toThrow();
+  });
+});
 
-  it('writes one row per ticker, the larger coin of two', () => {
-    expect(coinSnapshot(quotes, 7).map((r) => [r.symbol, r.name, r.weight, r.change_pct, r.as_of, r.source])).toEqual([
+describe('coinSnapshot', () => {
+  const coin = (symbol: string, marketCap: number | null, name = symbol) => ({ id: name, symbol, name, price: 2, change: { '24h': 0.01 }, marketCap, volume: 5 }) as unknown as MarketQuote;
+
+  it('gives one row per ticker, the larger coin of two', () => {
+    expect(coinSnapshot([coin('BTC', 900), coin('ABC', 5, 'Small'), coin('ABC', 9, 'Large'), coin('NONE', null)], 7).map((r) => [r.symbol, r.name, r.weight, r.change_pct, r.as_of, r.source])).toEqual([
       ['BTC', 'BTC', 900, 0.01, 7, 'coingecko'],
       ['ABC', 'Large', 9, 0.01, 7, 'coingecko'],
     ]);
-  });
-
-  it('writes at most twice a day', async () => {
-    const HOUR = 3_600_000;
-    const written: number[] = [];
-    const store = {
-      universes: async () => (written.length === 0 ? [] : [{ universe: 'crypto', as_of: written.at(-1)!, members: 2 }]),
-      upsert: async (_: string, rows: readonly SnapshotRow[]) => (written.push(rows[0]!.as_of), rows.length),
-    } as unknown as Parameters<typeof keepCoins>[0];
-    expect([await keepCoins(store, quotes, 0), await keepCoins(store, quotes, 11 * HOUR), await keepCoins(store, quotes, 12 * HOUR)]).toEqual([true, false, true]);
-    expect(written).toEqual([0, 12 * HOUR]);
   });
 });
 
